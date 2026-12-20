@@ -6,3 +6,4 @@ dist
 
 # secrets kept only on this Mac
 app-token.txt
+setup-qr.png
