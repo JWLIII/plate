@@ -27,7 +27,7 @@ var TABS = {
 
 var BASE_COLS = ['id', 'updated_at', 'synced_at', 'deleted'];
 var USDA_BASE = 'https://api.nal.usda.gov/fdc/v1/';
-var KEEP_NUTRIENTS = [1008, 2047, 2048, 1062, 1003, 1004, 1085, 1005, 1050, 2000, 1063, 1235];
+var KEEP_NUTRIENTS = [1008, 2047, 2048, 1062, 1003, 1004, 1085, 1005, 1050, 2000, 1063, 1235, 1079, 2033, 1082, 2035, 1084, 2034];
 
 function doGet() {
   return json_({ ok: true, app: 'Plate', message: 'The Plate backend is running. Open the Plate app to connect.' });
@@ -295,7 +295,7 @@ function offProduct_(barcode) {
   var n = d.product.nutriments || {};
   var keep = {};
   ['energy-kcal_100g', 'energy_100g', 'proteins_100g', 'fat_100g', 'carbohydrates_100g', 'sugars_100g', 'added-sugars_100g',
-    'energy-kcal_serving', 'added-sugars_serving'].forEach(function (k) { if (n[k] !== undefined) keep[k] = n[k]; });
+    'fiber_100g', 'soluble-fiber_100g', 'insoluble-fiber_100g', 'energy-kcal_serving', 'added-sugars_serving'].forEach(function (k) { if (n[k] !== undefined) keep[k] = n[k]; });
   d.product.nutriments = keep;
   return { ok: true, found: true, product: d.product };
 }

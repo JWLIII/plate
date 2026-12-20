@@ -20,6 +20,9 @@
   let sugar = $state<number | null>(sg ? per(existing!.sugar, sg) : null);
   let added = $state<number | null>(sg ? per(existing!.added_sugar, sg) : null);
   let protein = $state<number | null>(sg ? per(existing!.protein, sg) : null);
+  let fiber = $state<number | null>(sg ? per(existing!.fiber, sg) : null);
+  let soluble = $state<number | null>(sg ? per(existing!.soluble_fiber, sg) : null);
+  const blank = (v: number | null) => v == null || (v as any) === '';
   let photo = $state<string | null>(null);
 
   let valid = $derived(!!name.trim() && !!servingG && servingG > 0 && kcal != null);
@@ -39,7 +42,10 @@
       kcal: kcal! * k, protein: (protein ?? 0) * k, fat: (fat ?? 0) * k, carbs: (carbs ?? 0) * k,
       sugar: s,
       added_sugar: resolveAddedSugar({ sugar: s, labelAdded: added == null || (added as any) === '' ? null : added * k, dataType: 'Label', isSugar, carbs: (carbs ?? 0) * k }),
-      is_sugar: isSugar, serving_g: servingG, serving_label: servingLabel || `${servingG} g`,
+      is_sugar: isSugar,
+      fiber: blank(fiber) ? null : fiber! * k,
+      soluble_fiber: blank(soluble) ? (!blank(fiber) && Number(fiber) === 0 ? 0 : null) : soluble! * k,
+      serving_g: servingG, serving_label: servingLabel || `${servingG} g`,
       portions: [{ label: `1 serving (${servingLabel || servingG + ' g'})`, amount: 1, unit: 'serving', grams: servingG! }]
     };
     await store.put('custom', row);
@@ -70,11 +76,13 @@
     <label class="row"><span class="main">Calories</span><input class="inline" type="number" inputmode="decimal" bind:value={kcal} placeholder="Required" /></label>
     <label class="row"><span class="main">Total fat (g)</span><input class="inline" type="number" inputmode="decimal" bind:value={fat} /></label>
     <label class="row"><span class="main">Total carbohydrate (g)</span><input class="inline" type="number" inputmode="decimal" bind:value={carbs} /></label>
+    <label class="row"><span class="main indent">Dietary fiber (g)</span><input class="inline" type="number" inputmode="decimal" bind:value={fiber} placeholder="If listed" /></label>
+    <label class="row"><span class="main indent">Soluble fiber (g)</span><input class="inline" type="number" inputmode="decimal" bind:value={soluble} placeholder="If listed" /></label>
     <label class="row"><span class="main">Total sugars (g)</span><input class="inline" type="number" inputmode="decimal" bind:value={sugar} /></label>
-    <label class="row"><span class="main">Added sugars (g)</span><input class="inline" type="number" inputmode="decimal" bind:value={added} placeholder="Blank = unknown" /></label>
+    <label class="row"><span class="main">Added sugars (g)</span><input class="inline" type="number" inputmode="decimal" bind:value={added} placeholder="If listed" /></label>
     <label class="row"><span class="main">Protein (g)</span><input class="inline" type="number" inputmode="decimal" bind:value={protein} /></label>
   </div>
-  <div class="section-footer">Leave “Added sugars” blank if the label doesn’t show it; Plate will show “added sugar unknown” instead of guessing.</div>
+  <div class="section-footer">Leave “Added sugars” or a fiber line blank if the label doesn’t show it; Plate shows it as unknown instead of guessing. Many labels don’t list soluble fiber.</div>
 </div>
 
 <div class="section">

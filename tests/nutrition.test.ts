@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   isSugarFood, macroSplit, pctsValid, portionLabel, portionServings, prettyNumber, recipePer100, recipeTotals,
-  resolveAddedSugar, scale, sum, targetGrams, times
+  resolveAddedSugar, scale, sum, targetGrams, times, solubleText, fiberLine
 } from '../src/lib/nutrition';
+import { offToRow, solubleFrom, usdaToRow } from '../src/lib/sources';
 import { densityFromPortions, normUnit, portionsFromUsda, toGrams } from '../src/lib/units';
 import * as seed from '../src/lib/seed';
 import type { IngredientRow, Per100 } from '../src/lib/types';
 
 const per100Of = (id: string): Per100 => {
   const u = seed.usda.find((f) => f.id === id)!;
-  return { kcal: u.kcal, protein: u.protein, fat: u.fat, carbs: u.carbs, sugar: u.sugar, addedSugar: u.added_sugar };
+  return { kcal: u.kcal, protein: u.protein, fat: u.fat, carbs: u.carbs, sugar: u.sugar, addedSugar: u.added_sugar, fiber: u.fiber, solubleFiber: u.soluble_fiber };
 };
 
 function totalsFor(recipeId: string, ings: IngredientRow[], overrides: Record<string, number> = {}) {
@@ -182,5 +183,84 @@ describe('starter recipes match the hand-calculated checks (±5%)', () => {
     const t = totalsFor('r-dijon-pesto', seed.ingredients);
     const half = times(t.perServing, portionServings({ kind: 'fraction', value: 0.5 }, 4));
     expect(half.kcal).toBeCloseTo(t.total.kcal / 2, 6);
+  });
+});
+
+describe('dietary and soluble fiber', () => {
+  const base: Per100 = { kcal: 100, protein: 0, fat: 0, carbs: 20, sugar: 0, addedSugar: 0 };
+
+  it('scales known fiber and soluble fiber', () => {
+    const n = scale({ ...base, fiber: 10, solubleFiber: 4 }, 50);
+    expect(n.fiber).toBe(5);
+    expect(n.soluble).toBe(2);
+    expect(n.unknownSolubleFiber).toBe(0);
+    expect(n.unknownFiberItems).toBe(0);
+  });
+
+  it('keeps fiber with no soluble split separate instead of guessing', () => {
+    const n = scale({ ...base, fiber: 10, solubleFiber: null }, 200);
+    expect(n.fiber).toBe(20);
+    expect(n.soluble).toBe(0);
+    expect(n.unknownSolubleFiber).toBe(20);
+    expect(solubleText(n)).toBe('unknown');
+  });
+
+  it('counts items with no fiber value, except foods with no carbs (which have none)', () => {
+    expect(scale({ ...base, fiber: null }, 100).unknownFiberItems).toBe(1);
+    const fish = scale({ ...base, carbs: 0 }, 170);
+    expect(fish.unknownFiberItems).toBe(0);
+    expect(fish.fiber).toBe(0);
+    expect(fish.unknownSolubleFiber).toBe(0);
+  });
+
+  it('adds up across a day and shows "at least" when part of the soluble fiber is unknown', () => {
+    const day = sum([scale({ ...base, fiber: 10, solubleFiber: 3 }, 100), scale({ ...base, fiber: 4 }, 100), scale({ ...base, fiber: null }, 50)]);
+    expect(day.fiber).toBe(14);
+    expect(day.soluble).toBe(3);
+    expect(day.unknownSolubleFiber).toBe(4);
+    expect(day.unknownFiberItems).toBe(1);
+    expect(solubleText(day)).toBe('≥ 3 g');
+    expect(fiberLine(day)).toBe('Fiber 14 g + unknown · soluble ≥ 3 g');
+  });
+
+  it('carries unknowns through a recipe used as an ingredient', () => {
+    const t = recipeTotals([
+      { per100: { ...base, fiber: 10, solubleFiber: 2 }, grams: 100 },
+      { per100: { ...base, fiber: 6 }, grams: 100 },
+      { per100: { ...base, fiber: null }, grams: 100 }
+    ], 4);
+    const per100 = recipePer100(t);
+    const n = scale(per100, 150); // half the recipe
+    expect(n.fiber).toBeCloseTo(8);
+    expect(n.soluble).toBeCloseTo(1);
+    expect(n.unknownSolubleFiber).toBeCloseTo(3);
+    expect(n.unknownFiberItems).toBe(1);
+    expect(times(t.perServing, 2).fiber).toBeCloseTo(8);
+  });
+
+  it('works out soluble fiber from total minus insoluble', () => {
+    expect(solubleFrom(10, null, 7)).toBe(3);
+    expect(solubleFrom(10, 4, 7)).toBe(4);
+    expect(solubleFrom(0, null, null)).toBe(0);
+    expect(solubleFrom(10, null, null)).toBeNull();
+  });
+
+  it('reads fiber from USDA and Open Food Facts', () => {
+    const u = usdaToRow({ fdcId: 1, description: 'Oats', dataType: 'SR Legacy', foodNutrients: [
+      { nutrientId: 1008, value: 379, unitName: 'KCAL' }, { nutrientId: 1005, value: 67.7 },
+      { nutrientId: 1079, value: 10.1 }, { nutrientId: 1082, value: 4.4 }] });
+    expect(u.fiber).toBe(10.1);
+    expect(u.soluble_fiber).toBe(4.4);
+    const o = offToRow({ product_name: 'Bran cereal', nutriments: { 'energy-kcal_100g': 330, carbohydrates_100g: 70, fiber_100g: 30, 'insoluble-fiber_100g': 26 } }, '123')!;
+    expect(o.fiber).toBe(30);
+    expect(o.soluble_fiber).toBe(4);
+  });
+
+  it('gives the starter recipes a small, known fiber value', () => {
+    for (const id of ['r-dijon-pesto', 'r-best-baked', 'r-sundried']) {
+      const t = totalsFor(id, id === 'r-best-baked' ? seed.bestBakedIngredientsForTests : seed.ingredients, id === 'r-sundried' ? { 'r-sundried-i4': 135 } : {});
+      console.log(id, 'fiber/serving', t.perServing.fiber.toFixed(2), 'unknown items', t.perServing.unknownFiberItems);
+      expect(t.perServing.fiber).toBeGreaterThan(0);
+    }
   });
 });

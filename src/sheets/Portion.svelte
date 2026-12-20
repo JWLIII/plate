@@ -1,7 +1,7 @@
 <script lang="ts">
   // Log a recipe: 1 serving, ¼, ⅓, ½ of the recipe, or custom. Pre-selects my last choice.
   import { store } from '../lib/store.svelte';
-  import { macroSplit, portionLabel, portionServings, prettyNumber, round } from '../lib/nutrition';
+  import { fiberLine, macroSplit, portionLabel, portionServings, prettyNumber, round } from '../lib/nutrition';
   import type { LogRow, PortionChoice } from '../lib/types';
 
   let { recipeId, meal: initialMeal = 'dinner', date = '', existing = null }: {
@@ -139,6 +139,7 @@
         <span><span class="dot bg-f"></span> {round(n.fat, 1)} g · {Math.round(split.fatPct)}%</span>
       </div>
       <div class="small muted">Added sugar {round(n.added, 1)} g · natural {round(n.natural, 1)} g{n.unknownItems ? ' · some unknown' : ''}</div>
+      <div class="small muted">{fiberLine(n)}</div>
     </div>
   </div>
 {/if}

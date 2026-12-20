@@ -128,6 +128,7 @@ class Store {
     this.sync.pending = (await outbox()).length;
     this.ready = true;
     if (this.profileId && !this.profile) this.profileId = null;
+    await this.fillFiber();
 
     window.addEventListener('online', () => this.scheduleSync(200));
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.scheduleSync(300); });
@@ -212,6 +213,7 @@ class Store {
           });
           if (accept.length) { this.merge(t, accept); await putRows(t, accept); }
         }
+        if (TABLES.some((t) => res.rows?.[t]?.length)) await this.fillFiber();
         await setMeta('cursor', res.cursor);
         this.sync.pending = stillPending.size;
         this.sync.last = Date.now();
@@ -230,6 +232,35 @@ class Store {
       }
     })();
     return this.syncing;
+  }
+
+  /**
+   * Fiber arrived after launch: give the starter foods their fiber values, and work out fiber for
+   * entries logged before then (those have no fiber_unknown_items). Other logged values stay as they were.
+   */
+  private fillingFiber = false;
+  async fillFiber() {
+    if (this.fillingFiber) return;
+    this.fillingFiber = true;
+    try {
+      const idx = this.index(this.tables.usda);
+      const foods = seedTables().usda.flatMap((seedRow) => {
+        const cur = idx.get(seedRow.id);
+        return cur && cur.fiber == null && seedRow.fiber != null
+          ? [{ ...cur, fiber: seedRow.fiber, soluble_fiber: cur.soluble_fiber ?? seedRow.soluble_fiber }] : [];
+      });
+      if (foods.length) await this.put('usda', foods, { silent: true });
+      const logs = this.live(this.tables.log).filter((l) => l.fiber_unknown_items == null).flatMap((l): LogRow[] => {
+        let n: Nutr | null = null;
+        if (l.ref_type === 'recipe') { if (this.recipe(l.ref_id)) n = this.recipePortion(l.ref_id, l.servings ?? 1); }
+        else { const f = this.food(l.ref_type, l.ref_id); if (f && l.grams) n = scale(f.per100, l.grams); }
+        if (!n) return [{ ...l, fiber: null, soluble_fiber: null, fiber_unknown_items: 1, soluble_unknown_g: 0 }];
+        return [{ ...l, fiber: round(n.fiber, 2), soluble_fiber: round(n.soluble, 2), fiber_unknown_items: n.unknownFiberItems, soluble_unknown_g: round(n.unknownSolubleFiber, 2) }];
+      });
+      if (logs.length) await this.put('log', logs, { silent: true });
+    } finally {
+      this.fillingFiber = false;
+    }
   }
 
   setConnected(v: boolean) {
@@ -308,7 +339,10 @@ class Store {
     if (!r) return null;
     return {
       type, id, name: r.name, brand: r.brand || '',
-      per100: { kcal: r.kcal, protein: r.protein, fat: r.fat, carbs: r.carbs, sugar: r.sugar, addedSugar: r.added_sugar },
+      per100: {
+        kcal: r.kcal, protein: r.protein, fat: r.fat, carbs: r.carbs, sugar: r.sugar, addedSugar: r.added_sugar,
+        fiber: r.fiber ?? null, solubleFiber: r.soluble_fiber ?? null
+      },
       portions: r.portions ?? [],
       servingG: r.serving_g, servingLabel: r.serving_label || '',
       dataType: type === 'usda' ? (r as UsdaRow).data_type : type === 'off' ? 'Open Food Facts' : 'Custom',
@@ -504,7 +538,11 @@ class Store {
     return {
       kcal: l.kcal, protein: l.protein, fat: l.fat, carbs: l.carbs, sugar,
       added: l.added_sugar ?? 0, natural: l.natural_sugar ?? 0,
-      unknownSugar: unknown ? sugar : 0, unknownItems: unknown && sugar > 0 ? 1 : 0
+      unknownSugar: unknown ? sugar : 0, unknownItems: unknown && sugar > 0 ? 1 : 0,
+      fiber: l.fiber ?? 0,
+      unknownFiberItems: l.fiber_unknown_items ?? (l.fiber == null ? 1 : 0),
+      soluble: l.soluble_fiber ?? 0,
+      unknownSolubleFiber: l.soluble_unknown_g ?? (l.soluble_fiber == null ? (l.fiber ?? 0) : 0)
     };
   }
 
@@ -541,7 +579,11 @@ class Store {
       kcal: round(n.kcal, 1), protein: round(n.protein, 2), fat: round(n.fat, 2), carbs: round(n.carbs, 2),
       sugar: round(n.sugar, 2),
       added_sugar: unknown ? null : round(n.added, 2),
-      natural_sugar: unknown ? null : round(n.natural, 2)
+      natural_sugar: unknown ? null : round(n.natural, 2),
+      fiber: round(n.fiber, 2),
+      soluble_fiber: round(n.soluble, 2),
+      fiber_unknown_items: n.unknownFiberItems,
+      soluble_unknown_g: round(n.unknownSolubleFiber, 2)
     } as LogRow;
   }
 

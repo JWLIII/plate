@@ -11,30 +11,44 @@
   let amounts = $derived(store.amountsFor(type, id));
   let newLabel = $state('');
   let newGrams = $state<number | null>(null);
-  let addedPerServing = $state<number | null>(null);
+  let entry = $state<Record<'added_sugar' | 'fiber' | 'soluble_fiber', number | null>>({ added_sugar: null, fiber: null, soluble_fiber: null });
+  let missing = $derived(food && type !== 'recipe' ? {
+    added_sugar: food.per100.addedSugar == null,
+    fiber: food.per100.fiber == null && food.per100.carbs > 0,
+    // whole foods have no label to read it from, so only offer soluble fiber for packaged items
+    soluble_fiber: food.per100.solubleFiber == null && (food.per100.fiber ?? 1) > 0 && (type !== 'usda' || food.dataType === 'Branded')
+  } : { added_sugar: false, fiber: false, soluble_fiber: false });
+  const has = (v: number | null) => v != null && (v as any) !== '';
 
   async function addAmount() {
     if (!newLabel.trim() || !newGrams) return;
     await store.addAmount(type, id, newLabel.trim(), newGrams);
     newLabel = ''; newGrams = null;
   }
-  async function saveAdded() {
-    if (addedPerServing == null || !food) return;
+  /** Save the label values typed in (per serving, or per 100 g when there's no serving) as per-100 g values. */
+  async function saveFromLabel() {
+    if (!food) return;
     const base = food.servingG || 100;
-    const per100 = (addedPerServing * 100) / base;
+    const patch: Record<string, number> = {};
+    for (const k of ['added_sugar', 'fiber', 'soluble_fiber'] as const) {
+      if (missing[k] && has(entry[k])) patch[k] = (Number(entry[k]) * 100) / base;
+    }
+    if (patch.fiber === 0 && !('soluble_fiber' in patch)) patch.soluble_fiber = 0;
+    if (!Object.keys(patch).length) return;
     if (type === 'off') {
       const r = store.tables.off.find((x) => x.id === id) as OffRow;
-      await store.put('off', { ...r, added_sugar: per100 });
+      await store.put('off', { ...r, ...patch });
     } else if (type === 'custom') {
       const r = store.tables.custom.find((x) => x.id === id) as CustomRow;
-      await store.put('custom', { ...r, added_sugar: per100 });
+      await store.put('custom', { ...r, ...patch });
     } else {
       const r = store.tables.usda.find((x) => x.id === id)!;
-      await store.put('usda', { ...r, added_sugar: per100 });
+      await store.put('usda', { ...r, ...patch });
     }
-    addedPerServing = null;
-    store.showToast('Added sugar saved');
+    entry = { added_sugar: null, fiber: null, soluble_fiber: null };
+    store.showToast('Saved from the label');
   }
+  const fmtOpt = (v: number | null | undefined) => (v == null ? null : round(v, 1) + ' g');
   const source = (t: RefType) => (t === 'usda' ? 'USDA FoodData Central' : t === 'off' ? 'Open Food Facts (ODbL)' : 'Entered from label');
 </script>
 
@@ -65,18 +79,33 @@
         <div class="row"><span class="main">Total sugar</span><span class="value">{food.per100.sugar == null ? '—' : round(food.per100.sugar, 1) + ' g'}</span></div>
         <div class="row"><span class="main">Added sugar</span>
           <span class="value">{#if food.per100.addedSugar == null}<span class="badge warn">unknown</span>{:else}{round(food.per100.addedSugar, 1)} g{/if}</span></div>
+        <div class="row"><span class="main">Dietary fiber</span>
+          <span class="value">{#if missing.fiber}<span class="badge warn">unknown</span>{:else}{fmtOpt(food.per100.fiber ?? 0)}{/if}</span></div>
+        <div class="row"><span class="main">Soluble fiber</span>
+          <span class="value">{#if food.per100.solubleFiber == null && (food.per100.fiber ?? 1) > 0}<span class="badge warn">unknown</span>{:else}{fmtOpt(food.per100.solubleFiber ?? 0)}{/if}</span></div>
       </div>
       <div class="section-footer">Source: {source(type)}{food.servingLabel ? ` · serving ${food.servingLabel}` : ''}</div>
     </div>
 
-    {#if food.per100.addedSugar == null && type !== 'recipe'}
+    {#if missing.added_sugar || missing.fiber || missing.soluble_fiber}
       <div class="section">
-        <div class="section-header">Enter added sugar from the label</div>
+        <div class="section-header">Fill in from the label · per {food.servingG ? `serving (${fmtGrams(food.servingG)})` : '100 g'}</div>
         <div class="group">
-          <label class="row"><span class="main">Added sugars per {food.servingG ? `serving (${fmtGrams(food.servingG)})` : '100 g'}</span>
-            <input class="inline" type="number" inputmode="decimal" bind:value={addedPerServing} placeholder="g" /></label>
-          <button class="row action" disabled={addedPerServing == null} onclick={saveAdded}>Save</button>
+          {#if missing.fiber}
+            <label class="row"><span class="main">Dietary fiber</span>
+              <input class="inline" type="number" inputmode="decimal" bind:value={entry.fiber} placeholder="g" /></label>
+          {/if}
+          {#if missing.soluble_fiber}
+            <label class="row"><span class="main">Soluble fiber</span>
+              <input class="inline" type="number" inputmode="decimal" bind:value={entry.soluble_fiber} placeholder="g" /></label>
+          {/if}
+          {#if missing.added_sugar}
+            <label class="row"><span class="main">Added sugars</span>
+              <input class="inline" type="number" inputmode="decimal" bind:value={entry.added_sugar} placeholder="g" /></label>
+          {/if}
+          <button class="row action" disabled={!has(entry.fiber) && !has(entry.soluble_fiber) && !has(entry.added_sugar)} onclick={saveFromLabel}>Save</button>
         </div>
+        <div class="section-footer">Fill in whatever the label shows and leave the rest blank. Labels often skip soluble fiber.</div>
       </div>
     {/if}
 

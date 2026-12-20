@@ -15,8 +15,21 @@ export const NUTRIENT = {
   fat: [1004, 1085],
   carbs: [1005, 1050],
   sugar: [2000, 1063],
-  addedSugar: [1235]
+  addedSugar: [1235],
+  // Fiber: 1079 "Fiber, total dietary"; Foundation foods may use 2033 (AOAC 2011.25).
+  // Soluble/insoluble are rarely reported: 1082/1084 (older method), 2035/2034 (AOAC 2011.25).
+  fiber: [1079, 2033],
+  solubleFiber: [1082, 2035],
+  insolubleFiber: [1084, 2034]
 } as const;
+
+/** Soluble fiber: reported directly, or total minus insoluble when both are there. */
+export function solubleFrom(fiber: number | null, soluble: number | null, insoluble: number | null): number | null {
+  if (soluble != null) return soluble;
+  if (fiber != null && insoluble != null) return Math.max(0, fiber - insoluble);
+  if (fiber === 0) return 0;
+  return null;
+}
 
 /** Map nutrient id → value per 100 g, from either a search result or a food-detail response. */
 export function nutrientMap(food: any): Map<number, { value: number; unit: string }> {
@@ -56,6 +69,8 @@ export function usdaToRow(food: any, now = Date.now()): UsdaRow {
   const sugar = pick(m, NUTRIENT.sugar);
   const isSugar = isSugarFood(name);
   const labelAdded = pick(m, NUTRIENT.addedSugar);
+  const fiber = pick(m, NUTRIENT.fiber);
+  const solubleFiber = solubleFrom(fiber, pick(m, NUTRIENT.solubleFiber), pick(m, NUTRIENT.insolubleFiber));
   let portions: Portion[] = portionsFromUsda(food.foodPortions ?? []);
   let servingG: number | null = null;
   let servingLabel = '';
@@ -79,6 +94,8 @@ export function usdaToRow(food: any, now = Date.now()): UsdaRow {
     sugar,
     added_sugar: resolveAddedSugar({ sugar, labelAdded, dataType, isSugar, carbs }),
     is_sugar: isSugar,
+    fiber,
+    soluble_fiber: solubleFiber,
     portions,
     serving_g: servingG,
     serving_label: servingLabel
@@ -102,6 +119,8 @@ export function offToRow(p: any, barcode: string, now = Date.now()): OffRow | nu
   const name = String(p.product_name_en || p.product_name || p.generic_name || 'Unnamed product').trim();
   const sugar = num(n['sugars_100g']);
   const labelAdded = num(n['added-sugars_100g']);
+  const fiber = num(n['fiber_100g']);
+  const solubleFiber = solubleFrom(fiber, num(n['soluble-fiber_100g']), num(n['insoluble-fiber_100g']));
   const isSugar = isSugarFood(name);
   const servingG = num(p.serving_quantity);
   const servingLabel = String(p.serving_size ?? '');
@@ -119,6 +138,8 @@ export function offToRow(p: any, barcode: string, now = Date.now()): OffRow | nu
     sugar,
     added_sugar: resolveAddedSugar({ sugar, labelAdded, dataType: 'Branded', isSugar, carbs: carbs ?? 0 }),
     is_sugar: isSugar,
+    fiber,
+    soluble_fiber: solubleFiber,
     serving_g: servingG,
     serving_label: servingLabel,
     serving_kcal: num(n['energy-kcal_serving']),

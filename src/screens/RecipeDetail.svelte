@@ -1,6 +1,6 @@
 <script lang="ts">
   import { store, isoDate } from '../lib/store.svelte';
-  import { macroSplit, round } from '../lib/nutrition';
+  import { fiberLine, macroSplit, round } from '../lib/nutrition';
   import { fmtGrams } from '../lib/units';
   import Icon from '../components/Icon.svelte';
   import type { Nutr } from '../lib/types';
@@ -37,6 +37,7 @@
         <span><span class="dot bg-f"></span> {round(n.fat, 1)} g fat · {Math.round(split.fatKcal)} kcal · {Math.round(split.fatPct)}%</span>
       </div>
       <div class="small muted pl">Added sugar {round(n.added, 1)} g · natural {round(n.natural, 1)} g{n.unknownItems ? ` · ${round(n.unknownSugar, 1)} g unknown` : ''}</div>
+      <div class="small muted pl">{fiberLine(n)}</div>
     </div>
   </div>
 {/snippet}

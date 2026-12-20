@@ -17,6 +17,9 @@
   <p><strong>Added sugar</strong> comes from the label’s “Added Sugars” line. Sweeteners themselves (brown or white sugar, honey, maple syrup) count fully as added.</p>
   <p><strong>Natural sugar</strong> is total sugar minus added sugar. For whole foods (fruit, vegetables, plain fish) all sugar is natural.</p>
   <p>If a packaged item doesn’t list added sugar, Plate shows <em>added sugar unknown</em> rather than guessing. You can type it in from the label in Log → My Foods.</p>
+  <h3>Fiber</h3>
+  <p><strong>Dietary fiber</strong> is part of carbohydrate, as on US labels: it isn’t subtracted from carbs or calories.</p>
+  <p><strong>Soluble fiber</strong> comes from the label, Open Food Facts or USDA when they report it. USDA lists it for very few whole foods, so soluble fiber is often partly unknown: Plate then shows <em>≥</em> (at least) the amount it knows, or <em>unknown</em>. You can fill in fiber values from a label in the food’s details.</p>
   <h3>History stays put</h3>
   <p>Each log entry stores its own numbers, so editing a food or recipe later doesn’t change past days.</p>
 </div>

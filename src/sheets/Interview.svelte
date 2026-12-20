@@ -5,7 +5,7 @@
   import {
     answer, nextStep, openQuestionCount, setLine, setRef, settle, toIngredients, type Draft, type Ref
   } from '../lib/interview';
-  import { macroSplit, prettyNumber, recipeTotals, round, scale } from '../lib/nutrition';
+  import { fiberLine, macroSplit, prettyNumber, recipeTotals, round, scale } from '../lib/nutrition';
   import { fmtGrams, UNIT_LABEL, VOLUME_ML } from '../lib/units';
   import { ApiError } from '../lib/api';
   import Icon from '../components/Icon.svelte';
@@ -255,6 +255,7 @@
         <span><span class="dot bg-f"></span> F {round(review.t.perServing.fat, 1)} g · {Math.round(review.split.fatPct)}%</span>
       </div>
       <div class="small muted pl">Added sugar {round(review.t.perServing.added, 1)} g · natural {round(review.t.perServing.natural, 1)} g</div>
+      <div class="small muted pl">{fiberLine(review.t.perServing)}</div>
       {#if review.t.missing}<div class="small pl warnline">+ {review.t.missing} ingredient{review.t.missing === 1 ? '' : 's'} weighed when you first log it</div>{/if}
     </div>
   </div>

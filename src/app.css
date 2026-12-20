@@ -165,3 +165,5 @@ textarea.field { min-height: 160px; resize: vertical; line-height: 1.4; }
 @keyframes push-in { from { transform: translateX(30%); opacity: 0; } to { transform: none; opacity: 1; } }
 .page.pushed { animation: push-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @media (prefers-reduced-motion: reduce) { .page.pushed { animation: none; } }
+
+.indent { padding-left: 14px; }

@@ -4,8 +4,31 @@ import type { Nutr, Per100, PortionChoice } from './types';
 export const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9 } as const;
 
 export const ZERO: Nutr = {
-  kcal: 0, protein: 0, fat: 0, carbs: 0, sugar: 0, added: 0, natural: 0, unknownSugar: 0, unknownItems: 0
+  kcal: 0, protein: 0, fat: 0, carbs: 0, sugar: 0, added: 0, natural: 0, unknownSugar: 0, unknownItems: 0,
+  fiber: 0, unknownFiberItems: 0, soluble: 0, unknownSolubleFiber: 0
 };
+
+/**
+ * Fiber for `grams` of a food. A food with no carbs has no fiber, so a missing value there is 0.
+ * Soluble fiber is often not reported: that fiber is counted in unknownSolubleFiber instead of guessed.
+ */
+export function scaleFiber(p: Per100, grams: number) {
+  const f = grams / 100;
+  const out = { fiber: 0, unknownFiberItems: 0, soluble: 0, unknownSolubleFiber: 0 };
+  const per = p.fiber ?? (p.carbs === 0 ? 0 : null);
+  if (per == null) {
+    out.unknownFiberItems = 1;
+  } else {
+    out.fiber = per * f;
+    if (p.solubleFiber != null) out.soluble = Math.min(p.solubleFiber * f, out.fiber);
+    else out.unknownSolubleFiber = out.fiber;
+  }
+  if (p.fiberGaps) {
+    out.unknownFiberItems += p.fiberGaps.items;
+    out.unknownSolubleFiber += p.fiberGaps.solubleUnknown * f;
+  }
+  return out;
+}
 
 const WHOLE_FOOD_TYPES = new Set(['Foundation', 'SR Legacy', 'Survey (FNDDS)']);
 
@@ -50,7 +73,8 @@ export function scale(p: Per100, grams: number): Nutr {
   }
   return {
     kcal: p.kcal * f, protein: p.protein * f, fat: p.fat * f, carbs: p.carbs * f,
-    sugar, added, natural, unknownSugar, unknownItems
+    sugar, added, natural, unknownSugar, unknownItems,
+    ...scaleFiber(p, grams)
   };
 }
 
@@ -58,7 +82,9 @@ export function add(a: Nutr, b: Nutr): Nutr {
   return {
     kcal: a.kcal + b.kcal, protein: a.protein + b.protein, fat: a.fat + b.fat, carbs: a.carbs + b.carbs,
     sugar: a.sugar + b.sugar, added: a.added + b.added, natural: a.natural + b.natural,
-    unknownSugar: a.unknownSugar + b.unknownSugar, unknownItems: a.unknownItems + b.unknownItems
+    unknownSugar: a.unknownSugar + b.unknownSugar, unknownItems: a.unknownItems + b.unknownItems,
+    fiber: a.fiber + b.fiber, unknownFiberItems: a.unknownFiberItems + b.unknownFiberItems,
+    soluble: a.soluble + b.soluble, unknownSolubleFiber: a.unknownSolubleFiber + b.unknownSolubleFiber
   };
 }
 
@@ -70,7 +96,9 @@ export function times(n: Nutr, k: number): Nutr {
   return {
     kcal: n.kcal * k, protein: n.protein * k, fat: n.fat * k, carbs: n.carbs * k,
     sugar: n.sugar * k, added: n.added * k, natural: n.natural * k,
-    unknownSugar: n.unknownSugar * k, unknownItems: n.unknownItems
+    unknownSugar: n.unknownSugar * k, unknownItems: n.unknownItems,
+    fiber: n.fiber * k, unknownFiberItems: n.unknownFiberItems,
+    soluble: n.soluble * k, unknownSolubleFiber: n.unknownSolubleFiber * k
   };
 }
 
@@ -142,7 +170,12 @@ export function recipePer100(t: RecipeTotals): Per100 {
   return {
     kcal: t.total.kcal * k, protein: t.total.protein * k, fat: t.total.fat * k, carbs: t.total.carbs * k,
     sugar: t.total.sugar * k,
-    addedSugar: t.total.unknownItems > 0 ? null : t.total.added * k
+    addedSugar: t.total.unknownItems > 0 ? null : t.total.added * k,
+    fiber: t.total.fiber * k,
+    solubleFiber: t.total.soluble * k,
+    fiberGaps: t.total.unknownFiberItems > 0 || t.total.unknownSolubleFiber > 0
+      ? { items: t.total.unknownFiberItems, solubleUnknown: t.total.unknownSolubleFiber * k }
+      : undefined
   };
 }
 
@@ -173,4 +206,18 @@ export function portionLabel(choice: PortionChoice): string {
 export function round(x: number, d = 0): number {
   const k = 10 ** d;
   return Math.round(x * k) / k;
+}
+
+/** Soluble fiber as shown: "1.2 g", "≥ 1.2 g" (some fiber has no soluble split) or "unknown". */
+export function solubleText(n: Pick<Nutr, 'soluble' | 'unknownSolubleFiber'>, digits = 1): string {
+  const s = round(n.soluble, digits);
+  if (n.unknownSolubleFiber < 0.05) return `${s} g`;
+  return n.soluble < 0.05 ? 'unknown' : `≥ ${s} g`;
+}
+
+/** One-line fiber summary for previews: "Fiber 4.2 g · soluble ≥ 1.1 g". */
+export function fiberLine(n: Nutr, digits = 1): string {
+  let t = `Fiber ${round(n.fiber, digits)} g`;
+  if (n.unknownFiberItems) t += n.fiber < 0.05 ? ' (unknown)' : ' + unknown';
+  return `${t} · soluble ${solubleText(n, digits)}`;
 }

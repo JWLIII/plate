@@ -1,7 +1,7 @@
 <script lang="ts">
   // Choose how much: my standard amounts first, then units, then a custom amount.
   import { store } from '../lib/store.svelte';
-  import { macroSplit, prettyNumber, round, scale } from '../lib/nutrition';
+  import { fiberLine, macroSplit, prettyNumber, round, scale } from '../lib/nutrition';
   import { fmtGrams, isVolume, toGrams, UNIT_LABEL, VOLUME_ML } from '../lib/units';
   import type { Food, LogRow } from '../lib/types';
   import Icon from '../components/Icon.svelte';
@@ -147,6 +147,7 @@
       <div class="small muted">
         {#if n.unknownItems}Added sugar unknown ({round(n.unknownSugar, 1)} g sugar){:else}Added sugar {round(n.added, 1)} g · natural {round(n.natural, 1)} g{/if}
       </div>
+      <div class="small muted">{fiberLine(n)}</div>
     </div>
     {#if !chosen}
       <label class="saveas">

@@ -2,7 +2,7 @@
 
 export type RefType = 'usda' | 'off' | 'custom' | 'recipe';
 
-/** Nutrients per 100 g. sugar/addedSugar are null when unknown. */
+/** Nutrients per 100 g. sugar/addedSugar/fiber/solubleFiber are null when unknown. */
 export interface Per100 {
   kcal: number;
   protein: number;
@@ -10,6 +10,10 @@ export interface Per100 {
   carbs: number;
   sugar: number | null;
   addedSugar: number | null;
+  fiber?: number | null;
+  solubleFiber?: number | null;
+  /** Recipes only: what their ingredients couldn't report (items without fiber; fiber g per 100 g with no soluble split). */
+  fiberGaps?: { items: number; solubleUnknown: number };
 }
 
 /** A household measure, e.g. "1 tbsp" = 14.2 g. unit is normalised (tbsp, cup, piece, ...). */
@@ -41,6 +45,8 @@ export interface UsdaRow extends BaseRow {
   sugar: number | null;
   added_sugar: number | null;
   is_sugar: boolean;
+  fiber?: number | null;
+  soluble_fiber?: number | null;
   portions: Portion[];
   serving_g: number | null;
   serving_label: string;
@@ -58,6 +64,8 @@ export interface OffRow extends BaseRow {
   sugar: number | null;
   added_sugar: number | null;
   is_sugar: boolean;
+  fiber?: number | null;
+  soluble_fiber?: number | null;
   serving_g: number | null;
   serving_label: string;
   serving_kcal: number | null;
@@ -78,6 +86,8 @@ export interface CustomRow extends BaseRow {
   sugar: number | null;
   added_sugar: number | null;
   is_sugar: boolean;
+  fiber?: number | null;
+  soluble_fiber?: number | null;
   serving_g: number | null;
   serving_label: string;
   portions: Portion[];
@@ -186,6 +196,11 @@ export interface LogRow extends BaseRow {
   sugar: number | null;
   added_sugar: number | null;
   natural_sugar: number | null;
+  /** null = unknown. Rows logged before fiber tracking have neither field. */
+  fiber?: number | null;
+  soluble_fiber?: number | null;
+  fiber_unknown_items?: number | null;
+  soluble_unknown_g?: number | null;
   sort: number;
 }
 
@@ -220,7 +235,7 @@ export const JSON_FIELDS: Partial<Record<TableName, string[]>> = {
 /** Fields that must be numbers (Sheets may hand them back as text). null stays null. */
 export const NUMBER_FIELDS = new Set([
   'updated_at', 'synced_at', 'fdc_id', 'kcal', 'protein', 'fat', 'carbs', 'sugar', 'added_sugar',
-  'natural_sugar', 'serving_g', 'serving_kcal', 'sort', 'calorie_max', 'protein_pct', 'carbs_pct',
+  'natural_sugar', 'fiber', 'soluble_fiber', 'fiber_unknown_items', 'soluble_unknown_g', 'serving_g', 'serving_kcal', 'sort', 'calorie_max', 'protein_pct', 'carbs_pct',
   'fat_pct', 'grams', 'servings'
 ]);
 
@@ -250,4 +265,10 @@ export interface Nutr {
   /** Sugar grams from items whose added/natural split is unknown. */
   unknownSugar: number;
   unknownItems: number;
+  /** Dietary fiber from items that report it, and how many items don't. */
+  fiber: number;
+  unknownFiberItems: number;
+  /** Soluble fiber, plus fiber grams whose soluble share is unknown. */
+  soluble: number;
+  unknownSolubleFiber: number;
 }

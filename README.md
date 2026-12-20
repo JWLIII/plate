@@ -4,7 +4,7 @@ A calm, fast calorie and macro tracker for a two-person household, built as an i
 
 - **Per person:** daily log, calorie max, macro % targets, meal names, meal templates, standard amounts, recents and favorites.
 - **Shared:** recipes, the Pantry (scanned products), and cached USDA foods.
-- **Tracks only:** calories, protein, carbs, fat (grams, kcal and % vs. target), plus added vs. natural sugar.
+- **Tracks only:** calories, protein, carbs, fat (grams, kcal and % vs. target), plus added vs. natural sugar, dietary fiber and soluble fiber.
 - **Data:** a Google Sheet in your Drive, reached through a Google Apps Script web app. Each phone keeps a full offline copy in IndexedDB and syncs in the background.
 
 ## How it fits together
@@ -79,7 +79,7 @@ node scripts/make-icons.mjs   # regenerate app icons and iPhone launch screens
 
 Code map:
 
-- `src/lib/nutrition.ts`: per-100 g scaling, recipe totals, portions, 4/9/4 split, added vs. natural sugar
+- `src/lib/nutrition.ts`: per-100 g scaling, recipe totals, portions, 4/9/4 split, added vs. natural sugar, fiber
 - `src/lib/units.ts`: units and amount → grams
 - `src/lib/parse.ts`: ingredient-line parser
 - `src/lib/interview.ts`: the recipe question flow

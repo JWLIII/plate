@@ -2,7 +2,7 @@
   import Ring from './Ring.svelte';
   import MacroBar from './MacroBar.svelte';
   import Icon from './Icon.svelte';
-  import { macroSplit, targetGrams } from '../lib/nutrition';
+  import { macroSplit, solubleText, targetGrams } from '../lib/nutrition';
   import type { Nutr, SettingsRow } from '../lib/types';
   import { store } from '../lib/store.svelte';
 
@@ -30,6 +30,14 @@
       {#if totals.unknownItems > 0}
         <div class="unknown small"><span class="badge warn">{Math.round(totals.unknownSugar)} g unknown</span>
           <div class="muted">{totals.unknownItems} item{totals.unknownItems === 1 ? '' : 's'} without an added-sugar value</div></div>
+      {/if}
+    </div>
+    <div class="sugar fiber">
+      <div><span class="small muted">Fiber</span><div class="num"><strong>{Math.round(totals.fiber)} g</strong></div></div>
+      <div><span class="small muted">Soluble fiber</span><div class="num"><strong>{solubleText(totals, 0)}</strong></div></div>
+      {#if totals.unknownFiberItems > 0}
+        <div class="unknown small"><span class="badge warn">fiber unknown</span>
+          <div class="muted">{totals.unknownFiberItems} item{totals.unknownFiberItems === 1 ? '' : 's'} without a fiber value</div></div>
       {/if}
     </div>
   </div>

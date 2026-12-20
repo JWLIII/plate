@@ -35,7 +35,7 @@ const P = (label: string, amount: number, unit: string, grams: number): Portion 
 
 type F = [fdc: number, name: string, kcal: number, protein: number, fat: number, carbs: number, sugar: number | null, portions: Portion[], isSugar?: boolean];
 
-// Values: USDA FoodData Central, SR Legacy, per 100 g. Verified against the live API at setup time.
+// Values: USDA FoodData Central, SR Legacy, per 100 g. To re-check against the live API once it answers again.
 const FOODS: F[] = [
   [175168, 'Fish, salmon, Atlantic, farmed, raw', 208, 20.42, 13.42, 0, 0, [P('3 oz', 3, 'oz', 85), P('0.5 fillet', 0.5, 'fillet', 198)]],
   [172234, 'Mustard, prepared, yellow', 60, 3.74, 3.34, 5.83, 0.92, [P('1 tsp', 1, 'tsp', 5), P('1 tbsp', 1, 'tbsp', 15)]],
@@ -60,6 +60,14 @@ const FOODS: F[] = [
   [169230, 'Garlic, raw', 149, 6.36, 0.5, 33.06, 1, [P('1 clove', 1, 'clove', 3), P('1 tsp', 1, 'tsp', 2.8)]]
 ];
 
+// Dietary fiber (g per 100 g, SR Legacy 1079). SR Legacy doesn't report soluble fiber for these foods,
+// so it stays unknown (null) unless the food has no fiber at all.
+const FIBER: Record<number, number> = {
+  175168: 0, 172234: 4, 167747: 0.3, 173468: 0, 170931: 25.3, 168833: 0, 173410: 0, 174928: 4.5,
+  171329: 34.9, 171325: 9, 170932: 27.2, 173573: 0, 170000: 1.7, 168567: 5.8, 168462: 2.2, 172175: 0,
+  172232: 1.6, 171413: 0, 170591: 3.7, 171247: 0, 169230: 2.1
+};
+
 export const usda: UsdaRow[] = FOODS.map(([fdc, name, kcal, protein, fat, carbs, sugar, portions, isSugar]) => ({
   id: String(fdc),
   updated_at: SEED_TS,
@@ -71,6 +79,8 @@ export const usda: UsdaRow[] = FOODS.map(([fdc, name, kcal, protein, fat, carbs,
   kcal, protein, fat, carbs, sugar,
   added_sugar: isSugar ? sugar : 0,
   is_sugar: !!isSugar,
+  fiber: FIBER[fdc] ?? null,
+  soluble_fiber: FIBER[fdc] === 0 ? 0 : null,
   portions,
   serving_g: null,
   serving_label: ''
