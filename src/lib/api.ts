@@ -36,6 +36,8 @@ const FRIENDLY: Record<string, string> = {
   offline: 'No connection right now. Your entries are saved on this phone and will sync later.',
   network: 'Couldn’t reach Google. Your entries are saved on this phone and will sync later.',
   not_found: 'Not found.',
+  usda_error: 'USDA’s food database isn’t answering right now. Your saved foods, recipes and barcode scanning still work; try the search again later.',
+  off_error: 'Open Food Facts isn’t answering right now. Try again later, or enter the product from its label.',
   server: 'The Apps Script backend hit an error.'
 };
 

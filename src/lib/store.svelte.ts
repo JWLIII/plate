@@ -482,7 +482,8 @@ class Store {
         if (row) { await this.put('off', row); return this.food('off', row.id); }
       }
     }
-    const g = await call<{ found: boolean; food?: any }>('usda_gtin', { gtin: cands[0] });
+    // USDA Branded is a fallback: if USDA is down, fall through to "enter from the label".
+    const g = await call<{ found: boolean; food?: any }>('usda_gtin', { gtin: cands[0] }).catch(() => ({ found: false, food: undefined }));
     if (g.found && g.food) {
       const row = await this.saveUsda(usdaToRow(g.food));
       return this.food('usda', row.id);
