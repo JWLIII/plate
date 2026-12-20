@@ -26,6 +26,13 @@
     <div class="right"></div>
   </div>
   <div class="pad">
+    {#if !store.connected}
+      <div class="notice">
+        <strong>This phone isn’t connected yet.</strong>
+        Connect it first, then come back here to show the code to the other phone.
+        <button class="btn primary" onclick={() => { store.pop(); store.push('Connection'); }}>Go to Connection</button>
+      </div>
+    {:else}
     <ol class="steps">
       <li>Text this link to the other phone and open it in <strong>Safari</strong>: <br /><span class="link">{link}</span></li>
       <li>On that phone, tap <strong>Scan setup code from the other phone</strong>.</li>
@@ -39,6 +46,7 @@
         <button class="btn primary" onclick={draw}><Icon name="qr" /> Show setup code</button>
       {/if}
     </div>
+    {/if}
   </div>
 </div>
 
@@ -47,5 +55,6 @@
   .steps li { margin-bottom: 10px; }
   .link { color: var(--accent); word-break: break-all; user-select: all; -webkit-user-select: all; }
   .qrbox { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 16px; }
+  .notice { background: var(--card); border-radius: 12px; padding: 16px; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; line-height: 1.45; }
   canvas { background: #fff; padding: 12px; border-radius: 16px; }
 </style>

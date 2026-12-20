@@ -43,7 +43,7 @@
       <button class="row" onclick={() => store.push('Connection')}>
         <span class="main">Connection</span><span class="value">{store.connected ? 'Google Sheet' : 'Not set up'}</span><span class="chev">›</span>
       </button>
-      <button class="row" onclick={() => store.push('SetupQR')} disabled={!store.connected}>
+      <button class="row" onclick={() => store.push('SetupQR')}>
         <span class="main">Set up another phone</span><span class="chev">›</span>
       </button>
       <button class="row" onclick={() => store.push('ImportRecipes')}>

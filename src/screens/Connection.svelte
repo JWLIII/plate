@@ -25,6 +25,25 @@
       testing = false;
     }
   }
+  function scanSetup() {
+    store.openSheet('Scanner', {
+      mode: 'qr',
+      title: 'Scan setup code',
+      hint: 'Point at the Plate setup code on the other phone or computer.',
+      oncode: async (text: string) => {
+        store.closeAllSheets();
+        try {
+          const d = JSON.parse(text);
+          if (d.plate !== 1 || !looksLikeAppsScriptUrl(d.url) || !d.token) throw new Error();
+          url = d.url; token = d.token;
+          await test();
+        } catch {
+          status = { ok: false, text: 'That isn’t a Plate setup code.' };
+        }
+      }
+    });
+  }
+
   function disconnect() {
     if (!confirm('Disconnect this phone? Entries stay on the phone; nothing is deleted from the Sheet.')) return;
     setConnection(null);
@@ -41,6 +60,13 @@
     <div class="right"></div>
   </div>
   <div class="spacer"></div>
+
+  {#if !store.connected}
+    <div class="pad">
+      <button class="btn primary" onclick={scanSetup}><Icon name="qr" /> Scan setup code</button>
+      <p class="small muted center">Easiest: scan the code shown on the other phone (Settings → Set up another phone). Or paste the details below.</p>
+    </div>
+  {/if}
 
   <div class="section">
     <div class="section-header">Apps Script web app</div>
