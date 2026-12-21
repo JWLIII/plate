@@ -68,7 +68,7 @@ describe('unit conversion', () => {
 });
 
 describe('per-100 g scaling', () => {
-  const salmon = per100Of('175168');
+  const salmon = per100Of('175167');
   it('scales linearly', () => {
     const n = scale(salmon, 170);
     expect(n.kcal).toBeCloseTo(353.6, 1);

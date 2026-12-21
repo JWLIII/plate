@@ -90,7 +90,7 @@ describe('question flow', () => {
     expect(d.lines[0].amount).toBe(1.25);
     s = nextStep(d, ctx);
     expect(s.type).toBe('match');
-    d = settle(setRef(d, 'l1', { type: 'usda', id: '175168', name: 'Salmon' }), ctx);
+    d = settle(setRef(d, 'l1', { type: 'usda', id: '175167', name: 'Salmon' }), ctx);
     expect(Math.round(d.lines[0].grams!)).toBe(567);
     d = settle(setRef(d, 'l2', { type: 'usda', id: 'oil', name: 'Oil' }), ctx);
     expect(d.lines[1].grams).toBe(28);

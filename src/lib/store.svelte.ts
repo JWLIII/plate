@@ -6,6 +6,7 @@ import {
   type RecipeTotals
 } from './nutrition';
 import { seedTables, DEFAULT_MEALS } from './seed';
+import { moveStarterFoods } from './migrate';
 import { barcodeCandidates, offToRow, sameGtin, usdaToRow } from './sources';
 import { densityFromPortions, fmtGrams } from './units';
 import type { Ref } from './interview';
@@ -128,6 +129,7 @@ class Store {
     this.sync.pending = (await outbox()).length;
     this.ready = true;
     if (this.profileId && !this.profile) this.profileId = null;
+    await this.fixStarterFoods();
     await this.fillFiber();
 
     window.addEventListener('online', () => this.scheduleSync(200));
@@ -213,7 +215,7 @@ class Store {
           });
           if (accept.length) { this.merge(t, accept); await putRows(t, accept); }
         }
-        if (TABLES.some((t) => res.rows?.[t]?.length)) await this.fillFiber();
+        if (TABLES.some((t) => res.rows?.[t]?.length)) { await this.fixStarterFoods(); await this.fillFiber(); }
         await setMeta('cursor', res.cursor);
         this.sync.pending = stillPending.size;
         this.sync.last = Date.now();
@@ -238,6 +240,14 @@ class Store {
    * Fiber arrived after launch: give the starter foods their fiber values, and work out fiber for
    * entries logged before then (those have no fiber_unknown_items). Other logged values stay as they were.
    */
+  /** Move starter foods that were saved under the wrong USDA ID (see migrate.ts). */
+  async fixStarterFoods() {
+    const changes = moveStarterFoods(this.tables);
+    for (const [table, rows] of Object.entries(changes)) {
+      if (rows?.length) await this.put(table as TableName, rows as any, { silent: true });
+    }
+  }
+
   private fillingFiber = false;
   async fillFiber() {
     if (this.fillingFiber) return;
@@ -488,7 +498,7 @@ class Store {
   /** Fetch full detail (portions) for a USDA food and cache it. Falls back to the search result offline. */
   async fetchUsda(row: UsdaRow): Promise<UsdaRow> {
     const cached = this.index(this.tables.usda).get(row.id);
-    if (cached?.portions?.length) return cached;
+    if (cached && !cached.deleted && cached.portions?.length) return cached;
     try {
       const res = await call<{ food: any }>('usda_food', { fdcId: row.fdc_id });
       return await this.saveUsda(usdaToRow(res.food));
