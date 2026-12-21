@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { kcalTag } from '../lib/nutrition';
   import { store } from '../lib/store.svelte';
   import Icon from '../components/Icon.svelte';
   import SwipeRow from '../components/SwipeRow.svelte';
@@ -43,7 +44,7 @@
           <div class="row">
             <div class="main">
               <div class="name">{f.name}</div>
-              <div class="sub">{[f.brand, `${Math.round(f.per100.kcal)} kcal/100 g`].filter(Boolean).join(' · ')}</div>
+              <div class="sub">{[f.brand, kcalTag(f)].filter(Boolean).join(' · ')}</div>
             </div>
             {#if unknownAdded(f)}<span class="badge warn">added sugar?</span>{/if}
             <span class="chev">›</span>

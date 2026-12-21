@@ -4,7 +4,7 @@ import {
   resolveAddedSugar, scale, sum, targetGrams, times, solubleText, fiberLine
 } from '../src/lib/nutrition';
 import { offToRow, solubleFrom, usdaToRow } from '../src/lib/sources';
-import { densityFromPortions, normUnit, portionsFromUsda, toGrams } from '../src/lib/units';
+import { densityFromPortions, normUnit, portionsFromUsda, servingGrams, toGrams } from '../src/lib/units';
 import * as seed from '../src/lib/seed';
 import type { IngredientRow, Per100 } from '../src/lib/types';
 
@@ -262,5 +262,38 @@ describe('dietary and soluble fiber', () => {
       console.log(id, 'fiber/serving', t.perServing.fiber.toFixed(2), 'unknown items', t.perServing.unknownFiberItems);
       expect(t.perServing.fiber).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('label serving sizes in any unit', () => {
+  it('converts mass units exactly', () => {
+    expect(servingGrams(1, 'oz', null)).toEqual({ grams: 28.349523125, known: true });
+    expect(servingGrams(30, 'g', null)).toEqual({ grams: 30, known: true });
+  });
+  it('uses the printed weight for volume or piece servings', () => {
+    expect(servingGrams(2, 'tbsp', 32)).toEqual({ grams: 32, known: true });
+    expect(servingGrams(1, 'slice', 28)).toEqual({ grams: 28, known: true });
+  });
+  it('falls back to a stand-in weight when none is printed', () => {
+    expect(servingGrams(1, 'cup', null)).toEqual({ grams: 236.588, known: false });
+    expect(servingGrams(1, 'piece', null)).toEqual({ grams: 100, known: false });
+    expect(servingGrams(null, 'cup', null)).toBeNull();
+  });
+  it('logs a volume-only food correctly in other volume units', () => {
+    // label: 1 cup (no weight) = 120 kcal; stored as a cup portion
+    const s = servingGrams(1, 'cup', null)!;
+    const portions = [{ label: '1 serving (1 cup)', amount: 1, unit: 'serving', grams: s.grams }, { label: '1 cup', amount: 1, unit: 'cup', grams: s.grams }];
+    const kcalPer100 = (120 * 100) / s.grams;
+    const half = toGrams(8, 'tbsp', portions); // 8 Tbsp = ½ cup
+    expect(half.ok).toBe(true);
+    expect(Math.round(((half as any).grams * kcalPer100) / 100)).toBe(60);
+    const ml = toGrams(240, 'ml', portions);
+    expect(Math.round(((ml as any).grams * kcalPer100) / 100)).toBe(122);
+  });
+  it('logs with the label weight when it was printed: 2 Tbsp (32 g) peanut butter', () => {
+    const s = servingGrams(2, 'tbsp', 32)!;
+    const portions = [{ label: '2 Tbsp', amount: 2, unit: 'tbsp', grams: s.grams }];
+    expect((toGrams(1, 'tbsp', portions) as any).grams).toBe(16);
+    expect((toGrams(1, 'tsp', portions) as any).grams).toBeCloseTo(5.33, 2);
   });
 });

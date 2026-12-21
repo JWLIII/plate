@@ -5,7 +5,7 @@
   import {
     answer, nextStep, openQuestionCount, setLine, setRef, settle, toIngredients, type Draft, type Ref
   } from '../lib/interview';
-  import { fiberLine, macroSplit, prettyNumber, recipeTotals, round, scale } from '../lib/nutrition';
+  import { fiberLine, macroSplit, prettyNumber, recipeTotals, round, scale, kcalTag } from '../lib/nutrition';
   import { fmtGrams, UNIT_LABEL, VOLUME_ML } from '../lib/units';
   import { ApiError } from '../lib/api';
   import Icon from '../components/Icon.svelte';
@@ -202,7 +202,7 @@
       <div class="group">
         {#each local as f (f.type + f.id)}
           <button class="row" onclick={() => pickFood(f)}>
-            <div class="main"><div class="name">{f.name}</div><div class="sub">{[f.brand, f.dataType].filter(Boolean).join(' · ')} · {Math.round(f.per100.kcal)} kcal/100 g</div></div>
+            <div class="main"><div class="name">{f.name}</div><div class="sub">{[f.brand, f.dataType].filter(Boolean).join(' · ')} · {kcalTag(f)}</div></div>
           </button>
         {/each}
       </div>

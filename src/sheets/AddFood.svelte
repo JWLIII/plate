@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { kcalTag } from '../lib/nutrition';
   import { store } from '../lib/store.svelte';
   import { ApiError } from '../lib/api';
   import Icon from '../components/Icon.svelte';
@@ -63,7 +64,7 @@
   }
 
   const sub = (f: Food) => [f.brand, f.type === 'recipe' ? 'Recipe' : f.type === 'off' ? 'Pantry' : f.type === 'custom' ? 'My food' : '',
-    `${Math.round(f.per100.kcal)} kcal/100 g`].filter(Boolean).join(' · ');
+    kcalTag(f)].filter(Boolean).join(' · ');
   const kindTag = (r: UsdaRow) => (r.data_type === 'Branded' ? r.brand || 'Brand' : r.data_type);
 </script>
 

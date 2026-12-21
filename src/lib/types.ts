@@ -90,6 +90,11 @@ export interface CustomRow extends BaseRow {
   soluble_fiber?: number | null;
   serving_g: number | null;
   serving_label: string;
+  /** The serving as printed, e.g. 2 + "tbsp". Older rows have only serving_g. */
+  serving_qty?: number | null;
+  serving_unit?: string;
+  /** 0 when the label gave no weight for a volume or piece serving, so serving_g is a stand-in. */
+  weight_known?: number | null;
   portions: Portion[];
 }
 
@@ -235,7 +240,7 @@ export const JSON_FIELDS: Partial<Record<TableName, string[]>> = {
 /** Fields that must be numbers (Sheets may hand them back as text). null stays null. */
 export const NUMBER_FIELDS = new Set([
   'updated_at', 'synced_at', 'fdc_id', 'kcal', 'protein', 'fat', 'carbs', 'sugar', 'added_sugar',
-  'natural_sugar', 'fiber', 'soluble_fiber', 'fiber_unknown_items', 'soluble_unknown_g', 'serving_g', 'serving_kcal', 'sort', 'calorie_max', 'protein_pct', 'carbs_pct',
+  'natural_sugar', 'fiber', 'soluble_fiber', 'fiber_unknown_items', 'soluble_unknown_g', 'serving_g', 'serving_qty', 'weight_known', 'serving_kcal', 'sort', 'calorie_max', 'protein_pct', 'carbs_pct',
   'fat_pct', 'grams', 'servings'
 ]);
 
@@ -249,6 +254,8 @@ export interface Food {
   portions: Portion[];
   servingG: number | null;
   servingLabel: string;
+  /** False when the weight of a serving isn't known (label gave only cups, mL or pieces). */
+  weightKnown: boolean;
   dataType: string;
   barcode: string;
 }

@@ -13,7 +13,11 @@
 
   let amounts = $derived(store.amountsFor(food.type, food.id));
   let qty = $state<number | null>(existing?.grams ?? initialGrams ?? null);
-  let unit = $state('g');
+  // Foods entered from a label that gave only cups, mL or pieces have no known weight: hide grams and ounces.
+  const wk = food.weightKnown !== false;
+  const servingIdx = food.portions.findIndex((p) => p.unit === 'serving');
+  let unit = $state(wk || servingIdx < 0 ? 'g' : `portion:${servingIdx}`);
+  if (!wk && servingIdx >= 0 && qty != null) qty = Math.round((qty / food.portions[servingIdx].grams) * 100) / 100;
   let chosen = $state<string | null>(null); // standard amount id
   let chosenLabel = $state<string>(existing?.amount_label ?? '');
   let densityAnswer = $state<number | null>(null);
@@ -21,8 +25,10 @@
   let saveLabel = $state('');
 
   // food-specific portions from USDA ("1 medium", "1 fillet")
-  let portionUnits = $derived(food.portions.filter((p) => !['g', 'oz', 'cup', 'tbsp', 'tsp', 'ml'].includes(p.unit)));
-  const UNITS = ['g', 'oz', 'cup', 'tbsp', 'tsp', 'piece'];
+  let portionUnits = $derived(food.portions.filter((p) => !['g', 'oz', 'cup', 'tbsp', 'tsp', 'ml', 'floz', 'l'].includes(p.unit)));
+  const VOL = ['cup', 'tbsp', 'tsp', 'ml', 'floz'];
+  const volumeServing = food.portions.some((p) => VOL.includes(p.unit));
+  const UNITS = wk ? ['g', 'oz', ...VOL, 'piece'] : volumeServing ? VOL : [];
 
   let conv = $derived.by(() => {
     if (chosen) return { ok: true as const, grams: amounts.find((a) => a.id === chosen)?.grams ?? 0 };
@@ -48,10 +54,10 @@
   function pickUnit(u: string) { unit = u; chosen = null; if (qty == null) qty = u === 'g' ? 100 : 1; }
 
   function label(): string {
-    if (chosen) { const a = amounts.find((x) => x.id === chosen)!; return `${a.label} (${fmtGrams(a.grams)})`; }
+    if (chosen) { const a = amounts.find((x) => x.id === chosen)!; return wk ? `${a.label} (${fmtGrams(a.grams)})` : a.label; }
     if (unit === 'g') return fmtGrams(grams!);
     if (unit.startsWith('portion:')) { const p = food.portions[Number(unit.slice(8))]; return `${prettyNumber(qty!)} × ${p.label}`; }
-    return `${prettyNumber(qty!)} ${UNIT_LABEL[unit] ?? unit} (${fmtGrams(grams!)})`;
+    return `${prettyNumber(qty!)} ${UNIT_LABEL[unit] ?? unit}` + (wk ? ` (${fmtGrams(grams!)})` : '');
   }
 
   async function rememberDensity() {
@@ -97,7 +103,7 @@
     <div class="chips">
       {#each amounts as a (a.id)}
         <button class="chip big" class:selected={chosen === a.id} onclick={() => pickAmount(a.id, a.label)}>
-          <span>{a.label}</span><small>{fmtGrams(a.grams)} · {Math.round(scale(food.per100, a.grams).kcal)} kcal</small>
+          <span>{a.label}</span><small>{wk ? fmtGrams(a.grams) + ' · ' : ''}{Math.round(scale(food.per100, a.grams).kcal)} kcal</small>
         </button>
       {/each}
     </div>
@@ -138,7 +144,7 @@
 {#if n && split}
   <div class="section">
     <div class="group preview">
-      <div class="kcal"><span class="num">{Math.round(n.kcal)}</span> kcal <span class="muted small">· {fmtGrams(grams!)}</span></div>
+      <div class="kcal"><span class="num">{Math.round(n.kcal)}</span> kcal {#if wk}<span class="muted small">· {fmtGrams(grams!)}</span>{/if}</div>
       <div class="macros small num">
         <span><span class="dot bg-p"></span> {round(n.protein, 1)} g protein</span>
         <span><span class="dot bg-c"></span> {round(n.carbs, 1)} g carbs</span>

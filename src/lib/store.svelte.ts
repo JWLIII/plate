@@ -345,6 +345,7 @@ class Store {
       },
       portions: r.portions ?? [],
       servingG: r.serving_g, servingLabel: r.serving_label || '',
+      weightKnown: type !== 'custom' || (r as CustomRow).weight_known !== 0,
       dataType: type === 'usda' ? (r as UsdaRow).data_type : type === 'off' ? 'Open Food Facts' : 'Custom',
       barcode: type === 'off' ? (r as OffRow).barcode : type === 'custom' ? (r as CustomRow).barcode : (r as UsdaRow).gtin
     };
@@ -384,7 +385,7 @@ class Store {
     return {
       type: 'recipe', id, name: r.name, brand: '', per100: recipePer100(t),
       portions: servingG > 0 ? [{ label: '1 serving', amount: 1, unit: 'serving', grams: servingG }] : [],
-      servingG, servingLabel: '1 serving', dataType: 'Recipe', barcode: ''
+      servingG, servingLabel: '1 serving', weightKnown: true, dataType: 'Recipe', barcode: ''
     };
   }
 

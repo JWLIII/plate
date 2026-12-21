@@ -45,9 +45,26 @@ export const isMass = (u: string) => u in MASS_G;
 export const isVolume = (u: string) => u in VOLUME_ML;
 
 export const UNIT_LABEL: Record<string, string> = {
-  g: 'g', kg: 'kg', oz: 'oz', lb: 'lb', ml: 'ml', l: 'L', tsp: 'tsp', tbsp: 'Tbsp', cup: 'cup', floz: 'fl oz',
+  g: 'g', kg: 'kg', oz: 'oz', lb: 'lb', ml: 'mL', l: 'L', tsp: 'tsp', tbsp: 'Tbsp', cup: 'cup', floz: 'fl oz',
   piece: 'piece', clove: 'clove', fillet: 'fillet', slice: 'slice', serving: 'serving'
 };
+
+/** Units offered for a label's serving size, in the order shown. */
+export const SERVING_UNITS = ['g', 'oz', 'ml', 'floz', 'cup', 'tbsp', 'tsp', 'piece', 'slice'];
+
+/**
+ * Turn a label's serving size into grams.
+ * Mass units convert exactly. For anything else the label's weight in grams is used when given;
+ * otherwise a stand-in weight is used (1 g per mL for volumes, 100 g for a piece or slice) and
+ * `known` is false, so the app only offers amounts in that unit family for the food.
+ */
+export function servingGrams(qty: number | null, unit: string, weightG: number | null): { grams: number; known: boolean } | null {
+  if (qty == null || !(qty > 0)) return null;
+  if (isMass(unit)) return { grams: qty * MASS_G[unit], known: true };
+  if (weightG != null && weightG > 0) return { grams: weightG, known: true };
+  if (isVolume(unit)) return { grams: qty * VOLUME_ML[unit], known: false };
+  return { grams: 100, known: false };
+}
 
 /** Grams per ml, derived from a USDA volume portion (e.g. 1 cup = 220 g). */
 export function densityFromPortions(portions: Portion[]): number | null {

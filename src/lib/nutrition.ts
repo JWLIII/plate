@@ -221,3 +221,9 @@ export function fiberLine(n: Nutr, digits = 1): string {
   if (n.unknownFiberItems) t += n.fiber < 0.05 ? ' (unknown)' : ' + unknown';
   return `${t} · soluble ${solubleText(n, digits)}`;
 }
+
+/** Short calorie tag for food lists: per 100 g, or per serving when the serving's weight isn't known. */
+export function kcalTag(f: { per100: { kcal: number }; weightKnown?: boolean; servingG: number | null; servingLabel: string }): string {
+  if (f.weightKnown === false && f.servingG) return `${Math.round((f.per100.kcal * f.servingG) / 100)} kcal per ${f.servingLabel || 'serving'}`;
+  return `${Math.round(f.per100.kcal)} kcal/100 g`;
+}
