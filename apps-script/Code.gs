@@ -170,7 +170,15 @@ function upsert_(sh, rows, now) {
       if (Number(row.updated_at) >= Number(appends[j][updCol] || 0)) appends[j] = values;
     }
   });
-  if (appends.length) sh.getRange(lastRow + 1, 1, appends.length, h.length).setValues(appends);
+  if (appends.length) {
+    // New tabs have 1,000 rows. Add more before writing past the end, or the whole sync fails.
+    var max = sh.getMaxRows(), need = lastRow + appends.length - max;
+    if (need > 0) {
+      sh.insertRowsAfter(max, need + 500);
+      sh.getRange(max + 1, 1, need + 500, h.length).setNumberFormat('@');
+    }
+    sh.getRange(lastRow + 1, 1, appends.length, h.length).setValues(appends);
+  }
   return count;
 }
 
