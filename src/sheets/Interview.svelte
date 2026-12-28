@@ -6,9 +6,11 @@
     answer, nextStep, openQuestionCount, setLine, setRef, settle, toIngredients, type Draft, type Ref
   } from '../lib/interview';
   import { fiberLine, macroSplit, prettyNumber, recipeTotals, round, scale, kcalTag } from '../lib/nutrition';
-  import { fmtGrams, UNIT_LABEL, VOLUME_ML } from '../lib/units';
+  import { fmtGrams, MASS_G, UNIT_LABEL } from '../lib/units';
   import { ApiError } from '../lib/api';
   import Icon from '../components/Icon.svelte';
+  import Quantity from '../components/Quantity.svelte';
+  import WeightHelp from '../components/WeightHelp.svelte';
   import type { Food, RecipeRow, UsdaRow } from '../lib/types';
 
   let { recipeId = null, draft: initialDraft = null }: { recipeId?: string | null; draft?: Draft | null } = $props();
@@ -91,26 +93,28 @@
 
   // ---- number / grams answers
   let num = $state<number | null>(null);
+  let massUnit = $state('oz');
+  let gQty = $state<number | null>(null);
+  let gUnit = $state('oz');
+  let gFood = $derived(step.type === 'grams' && step.line.ref ? store.food(step.line.ref.type, step.line.ref.id) : null);
+  let gLine = '';
+  $effect(() => {
+    if (step.type === 'grams' && gFood && step.line.key !== gLine) { gLine = step.line.key; gQty = null; gUnit = store.defaultUnit(gFood); }
+  });
+  let gConv = $derived(gFood && gQty && gQty > 0 ? store.gramsFor(gFood, Number(gQty), gUnit) : null);
   async function answerNumber() {
     if (step.type !== 'question' || !num) return;
     const qn = step.question;
-    const set = qn.sets === 'amount' ? { amount: num } : { grams: num };
-    const label = `${num}${qn.unit ? ' ' + qn.unit : ''}`;
+    const weight = qn.sets !== 'amount';
+    const set = weight ? { grams: num * MASS_G[massUnit] } : { amount: num };
+    const label = weight ? `${num} ${massUnit}` : `${num}${qn.unit ? ' ' + qn.unit : ''}`;
     num = null;
     await persist(answer(draft, step.line.key, qn, label, set, store.interviewCtx().recipes));
   }
   async function answerGrams() {
-    if (step.type !== 'grams' || !num) return;
+    if (step.type !== 'grams' || !gConv?.ok) return;
     const l = step.line;
-    if (step.need === 'amount') await persist(setLine(draft, l.key, { grams: num }));
-    else if (step.need === 'density' && l.ref && l.unit) {
-      await store.rememberDensity(l.ref.type, l.ref.id, 'ml', num / VOLUME_ML[l.unit]);
-      await persist(draft);
-    } else if (l.ref) {
-      await store.rememberDensity(l.ref.type, l.ref.id, 'piece', num);
-      await persist(draft);
-    }
-    num = null;
+    await persist(setLine(draft, l.key, { grams: gConv.grams }));
   }
 
   // ---- review
@@ -171,7 +175,8 @@
       </div>
     {:else}
       <div class="askrow">
-        <input class="field" type="number" inputmode="decimal" placeholder={qn.unit ?? 'amount'} bind:value={num} onkeydown={(e) => e.key === 'Enter' && answerNumber()} />
+        <input class="field" type="number" inputmode="decimal" placeholder={qn.sets === 'amount' ? qn.unit ?? 'amount' : 'weight'} bind:value={num} onkeydown={(e) => e.key === 'Enter' && answerNumber()} />
+        {#if qn.sets !== 'amount'}<select class="unit" bind:value={massUnit} aria-label="Weight unit"><option value="g">g</option><option value="oz">oz</option><option value="lb">lb</option></select>{/if}
         <button class="btn primary" style="width:auto" disabled={!num} onclick={answerNumber}>Save</button>
       </div>
       {#if qn.later}
@@ -230,16 +235,17 @@
   {@const line = step.line}
   <div class="q pad">
     <div class="orig small muted">“{line.original}”</div>
-    <h2>
-      {#if step.need === 'density'}How many grams is 1 {UNIT_LABEL[line.unit ?? ''] ?? line.unit} of {line.ref?.name}?
-      {:else if step.need === 'piece'}How much does 1 {line.unit && line.unit !== 'piece' ? line.unit : ''} {line.food} weigh?
-      {:else}How much {line.food} goes in, in grams?{/if}
-    </h2>
-    <p class="small muted">{step.need === 'amount' ? 'The recipe doesn’t say; your best estimate is fine.' : 'Weigh once; I’ll remember it for this food.'}</p>
-    <div class="askrow">
-      <input class="field" type="number" inputmode="decimal" placeholder="grams" bind:value={num} onkeydown={(e) => e.key === 'Enter' && answerGrams()} />
-      <button class="btn primary" style="width:auto" disabled={!num} onclick={answerGrams}>Save</button>
-    </div>
+    {#if step.need === 'amount'}
+      <h2>How much {line.food} goes in?</h2>
+      <p class="small muted">The recipe doesn’t say; your best estimate is fine. Use any unit.</p>
+      {#if gFood}
+        <Quantity food={gFood} bind:qty={gQty} bind:unit={gUnit} />
+        <div class="askrow"><button class="btn primary" disabled={!gConv?.ok} onclick={answerGrams}>Save</button></div>
+      {/if}
+    {:else}
+      <h2>Converting {amt(line)} {line.food}</h2>
+      {#if gFood}{#key line.key}<WeightHelp food={gFood} need={step.need} unit={line.unit ?? 'piece'} ondone={() => persist(draft)} />{/key}{/if}
+    {/if}
     <button class="btn plain" onclick={() => persist(answer(draft, line.key, { id: 'weigh', kind: 'number', text: '' }, 'Weigh on first log', { weigh_on_log: true }))}>Weigh the first time I log it</button>
   </div>
 
@@ -286,6 +292,7 @@
   .orig { margin-top: 4px; }
   .answer { justify-content: flex-start; min-height: 54px; font-weight: 500; background: var(--card); }
   .askrow { display: flex; gap: 8px; margin: 12px 0; }
+  .unit { font: inherit; color: var(--accent); background: transparent; border: 0; min-height: 44px; }
   .pr { padding-right: 12px; }
   .kc { padding: 14px 16px 4px; } .kc .num { font-size: 30px; font-weight: 700; }
   .mac { display: flex; gap: 12px; flex-wrap: wrap; padding: 4px 16px 8px; }

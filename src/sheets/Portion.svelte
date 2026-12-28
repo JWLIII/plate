@@ -2,6 +2,7 @@
   // Log a recipe: 1 serving, ¼, ⅓, ½ of the recipe, or custom. Pre-selects my last choice.
   import { store } from '../lib/store.svelte';
   import { fiberLine, macroSplit, portionLabel, portionServings, prettyNumber, round } from '../lib/nutrition';
+  import { MASS_G } from '../lib/units';
   import type { LogRow, PortionChoice } from '../lib/types';
 
   let { recipeId, meal: initialMeal = 'dinner', date = '', existing = null }: {
@@ -24,7 +25,9 @@
 
   // Weigh-on-log ingredients (e.g. drained sun-dried tomatoes)
   let toWeigh = $derived(store.weighOnLog(recipeId));
-  let weights = $state<Record<string, number | null>>({});
+  let typedWeights = $state<Record<string, number | null>>({});
+  let massUnit = $state('oz');
+  let weights = $derived(Object.fromEntries(Object.entries(typedWeights).map(([k, v]) => [k, v ? Number(v) * MASS_G[massUnit] : null])) as Record<string, number | null>);
   let weighOk = $derived(toWeigh.every((i) => (weights[i.id] ?? 0) > 0));
 
   let other = $derived(store.otherProfile);
@@ -96,8 +99,8 @@
       {#each toWeigh as i (i.id)}
         <div class="row">
           <div class="main"><div class="name">{i.name}</div><div class="sub">{i.flags.includes('weigh_each_log') ? 'Weigh each time' : 'Weigh once; I’ll remember'}</div></div>
-          <input class="inline" type="number" inputmode="decimal" placeholder="grams" bind:value={weights[i.id]} />
-          <span class="muted">g</span>
+          <input class="inline" type="number" inputmode="decimal" placeholder="weight" bind:value={typedWeights[i.id]} />
+          <select class="unit" bind:value={massUnit} aria-label="Weight unit"><option value="g">g</option><option value="oz">oz</option><option value="lb">lb</option></select>
         </div>
       {/each}
     </div>
@@ -162,6 +165,7 @@
 
 <style>
   .head { margin: 4px 0 16px; }
+  .unit { font: inherit; color: var(--accent); background: transparent; border: 0; min-height: 44px; }
   .fname { font-size: 22px; font-weight: 700; line-height: 1.2; }
   .custom { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
   .askrow { display: flex; gap: 8px; }

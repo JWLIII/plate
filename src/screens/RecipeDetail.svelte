@@ -3,13 +3,15 @@
   import { fiberLine, macroSplit, round } from '../lib/nutrition';
   import { fmtGrams } from '../lib/units';
   import Icon from '../components/Icon.svelte';
-  import type { Nutr } from '../lib/types';
+  import type { Food, Nutr } from '../lib/types';
 
   let { id }: { id: string } = $props();
   let r = $derived(store.recipe(id));
   let ings = $derived(store.ingredientsOf(id));
   let t = $derived(store.totals(id));
   let ps = $derived(macroSplit(t.perServing));
+  let editing = $state(false);
+  let name = $state('');
   let editingServings = $state(false);
   let servings = $state<number | null>(null);
   let toScan = $derived(ings.filter((i) => i.flags.includes('scan_later')));
@@ -18,6 +20,21 @@
     if (!r || !servings) return;
     await store.put('recipes', { ...r, servings });
     editingServings = false;
+  }
+  async function toggleEdit() {
+    if (!r) return;
+    if (editing && name.trim() && name.trim() !== r.name) await store.put('recipes', { ...r, name: name.trim() });
+    name = r.name;
+    editing = !editing;
+  }
+  function addIngredient() {
+    store.openSheet('AddFood', {
+      mode: 'pick', title: 'Add ingredient',
+      onpick: (f: Food) => {
+        if (f.type === 'recipe' && store.recipeUses(f.id, id)) { store.showToast('A recipe can’t contain itself'); return; }
+        store.openSheet('EditIngredient', { recipeId: id, newFood: f });
+      }
+    });
   }
   async function del() {
     if (!r || !confirm(`Delete “${r.name}”? Past log entries keep their numbers.`)) return;
@@ -45,10 +62,11 @@
 <div class="page pushed">
   <div class="navbar">
     <div class="left"><button class="navbtn" onclick={() => store.pop()}><Icon name="back" />Recipes</button></div>
-    <div class="right"></div>
+    <div class="right">{#if r}<button class="navbtn" class:strong={editing} onclick={toggleEdit}>{editing ? 'Done' : 'Edit'}</button>{/if}</div>
   </div>
   {#if r}
-    <h1 class="large-title t">{r.name}</h1>
+    {#if editing}<div class="pad"><input class="field nm" bind:value={name} aria-label="Recipe name" /></div>
+    {:else}<h1 class="large-title t">{r.name}</h1>{/if}
     <div class="subtitle">
       {#if editingServings}
         Makes <input class="sv" type="number" inputmode="decimal" bind:value={servings} /> servings
@@ -88,6 +106,8 @@
       <div class="group">
         {#each ings as i (i.id)}
           {@const p = store.per100Of(i.ref_type, i.ref_id)}
+          <div class="irow">
+          {#if editing}<button class="minus" aria-label={`Remove ${i.name}`} onclick={() => store.removeIngredient(i)}><span>−</span></button>{/if}
           <button class="row" onclick={() => store.openSheet('EditIngredient', { ingredient: i })}>
             <div class="main">
               <div class="name">{i.name}</div>
@@ -98,9 +118,11 @@
               {#if i.grams != null && p}<span class="muted">{Math.round((p.kcal * i.grams) / 100)} kcal</span>{/if}
             </div>
           </button>
+          </div>
         {/each}
+        <button class="row action left" onclick={addIngredient}><Icon name="plus" size={19} /> Add ingredient</button>
       </div>
-      <div class="section-footer">Tap an ingredient to change its weight, scan the package or swap the food.</div>
+      <div class="section-footer">Tap an ingredient to change its amount, scan the package or swap the food. Tap Edit at the top to remove ingredients or rename the recipe. Meals already logged keep their numbers.</div>
     </div>
 
     {#if r.notes}
@@ -123,5 +145,10 @@
   .mac span { display: inline-flex; align-items: center; gap: 6px; }
   .pl { padding: 0 16px 12px; }
   .right { text-align: right; }
+  .nm { font-size: 20px; font-weight: 700; width: 100%; }
+  .irow { display: flex; align-items: center; }
+  .irow .row { flex: 1; min-width: 0; }
+  .minus { width: 44px; min-height: 44px; flex: none; display: flex; align-items: center; justify-content: center; }
+  .minus span { width: 24px; height: 24px; border-radius: 12px; background: var(--danger); color: #fff; font-size: 20px; line-height: 22px; text-align: center; }
   .warnbox { background: rgba(255, 159, 10, 0.12); color: var(--warn); border-radius: 12px; padding: 10px 14px; margin: 0 16px 16px; }
 </style>

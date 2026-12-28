@@ -8,7 +8,8 @@ import {
 import { seedTables, DEFAULT_MEALS } from './seed';
 import { moveStarterFoods } from './migrate';
 import { barcodeCandidates, offToRow, sameGtin, usdaToRow } from './sources';
-import { densityFromPortions, fmtGrams } from './units';
+import { densityFromPortions, fmtGrams, toGrams, VOLUME_ML } from './units';
+import { pieceFromPortions, portionsFromLabel, similarFoods, typicalDensity } from './weights';
 import type { Ref } from './interview';
 import {
   JSON_FIELDS, NUMBER_FIELDS,
@@ -347,15 +348,19 @@ class Store {
     const rows = type === 'usda' ? this.tables.usda : type === 'off' ? this.tables.off : this.tables.custom;
     const r = this.index(rows as any[]).get(id) as (UsdaRow | OffRow | CustomRow) | undefined;
     if (!r) return null;
+    const known = type !== 'custom' || (r as CustomRow).weight_known !== 0;
+    const portions = r.portions ?? [];
+    // "2 tbsp (30 g)" on a package also tells us what a tablespoon weighs
+    const printed = known ? portionsFromLabel(r.serving_label || '', r.serving_g).filter((x) => !portions.some((p) => p.unit === x.unit)) : [];
     return {
       type, id, name: r.name, brand: r.brand || '',
       per100: {
         kcal: r.kcal, protein: r.protein, fat: r.fat, carbs: r.carbs, sugar: r.sugar, addedSugar: r.added_sugar,
         fiber: r.fiber ?? null, solubleFiber: r.soluble_fiber ?? null
       },
-      portions: r.portions ?? [],
+      portions: [...portions, ...printed],
       servingG: r.serving_g, servingLabel: r.serving_label || '',
-      weightKnown: type !== 'custom' || (r as CustomRow).weight_known !== 0,
+      weightKnown: known,
       dataType: type === 'usda' ? (r as UsdaRow).data_type : type === 'off' ? 'Open Food Facts' : 'Custom',
       barcode: type === 'off' ? (r as OffRow).barcode : type === 'custom' ? (r as CustomRow).barcode : (r as UsdaRow).gtin
     };
@@ -413,6 +418,57 @@ class Store {
   async rememberDensity(type: RefType, id: string, unit: 'ml' | 'piece', grams: number) {
     const existing = this.live(this.tables.densities).find((x) => x.ref_type === type && x.ref_id === id && x.unit === unit);
     await this.put('densities', { id: existing?.id ?? uid(), updated_at: 0, ref_type: type, ref_id: id, unit, grams });
+  }
+
+  /** Units this food can be entered in. A label with no printed weight can't be used by weight. */
+  unitsFor(f: Food): string[] {
+    const vol = ['cup', 'tbsp', 'tsp', 'floz', 'ml'];
+    const own = f.portions.map((p) => p.unit);
+    const base = f.type === 'recipe' ? ['serving', 'g', 'oz', 'lb']
+      : f.weightKnown !== false ? ['oz', 'lb', 'g', ...vol, 'piece']
+      : own.some((u) => vol.includes(u)) ? vol : [];
+    return [...new Set([...base, ...own])];
+  }
+
+  /** The unit to start with: the package's serving, else ounces. */
+  defaultUnit(f: Food): string {
+    if (f.portions.some((p) => p.unit === 'serving')) return 'serving';
+    const units = this.unitsFor(f);
+    return units.includes('oz') ? 'oz' : units[0] ?? 'g';
+  }
+
+  gramsFor(f: Food, qty: number, unit: string) {
+    return toGrams(qty, unit, f.portions, this.density(f.type, f.id), this.pieceWeight(f.type, f.id));
+  }
+
+  /** What 1 cup, Tbsp or piece of a food probably weighs, and where that comes from. */
+  async estimateWeight(f: Food, need: 'density' | 'piece', unit: string): Promise<{ grams: number; source: string } | null> {
+    if (need === 'density') {
+      const t = typicalDensity(f.name);
+      if (t) return { grams: t.density * VOLUME_ML[unit], source: `Typical for ${t.kind}` };
+    }
+    if (!this.connected) return null;
+    try {
+      const rows = similarFoods(f.name, (await this.searchUsda(f.name)).filter((x) => x.id !== f.id || f.type !== 'usda'));
+      const details = await Promise.all(rows.map((x) => call<{ food: any }>('usda_food', { fdcId: x.fdc_id }).then((d) => usdaToRow(d.food)).catch(() => null)));
+      for (const d of details) {
+        if (!d) continue;
+        const per = need === 'density' ? densityFromPortions(d.portions) : pieceFromPortions(d.portions, unit);
+        if (per) return { grams: need === 'density' ? per * VOLUME_ML[unit] : per, source: `From USDA: ${d.name}` };
+      }
+    } catch { /* offline or USDA is down: ask instead */ }
+    return null;
+  }
+
+  /** Is `target` the recipe itself or somewhere inside it? */
+  recipeUses(id: string, target: string, depth = 0): boolean {
+    if (id === target) return true;
+    return depth < 6 && this.ingredientsOf(id).some((i) => i.ref_type === 'recipe' && this.recipeUses(i.ref_id, target, depth + 1));
+  }
+
+  async removeIngredient(i: IngredientRow) {
+    await this.remove('ingredients', i.id);
+    this.showToast(`Removed ${i.name}`, { label: 'Undo', run: () => { this.put('ingredients', { ...i, deleted: false }); } });
   }
 
   amountsFor(type: RefType, id: string): AmountRow[] {

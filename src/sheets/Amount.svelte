@@ -2,9 +2,10 @@
   // Choose how much: my standard amounts first, then units, then a custom amount.
   import { store } from '../lib/store.svelte';
   import { fiberLine, macroSplit, prettyNumber, round, scale } from '../lib/nutrition';
-  import { fmtGrams, isVolume, toGrams, UNIT_LABEL, VOLUME_ML } from '../lib/units';
+  import { fmtGrams, UNIT_LABEL } from '../lib/units';
   import type { Food, LogRow } from '../lib/types';
   import Icon from '../components/Icon.svelte';
+  import WeightHelp from '../components/WeightHelp.svelte';
 
   let { food, meal = 'breakfast', date = '', existing = null, mode = 'log', initialGrams = null, onpick }: {
     food: Food; meal?: string; date?: string; existing?: LogRow | null; mode?: 'log' | 'pick';
@@ -16,19 +17,21 @@
   // Foods entered from a label that gave only cups, mL or pieces have no known weight: hide grams and ounces.
   const wk = food.weightKnown !== false;
   const servingIdx = food.portions.findIndex((p) => p.unit === 'serving');
-  let unit = $state(wk || servingIdx < 0 ? 'g' : `portion:${servingIdx}`);
+  const editing = !!existing || initialGrams != null;
+  // New entries start in the package's serving, else ounces; an existing one shows its saved weight.
+  let unit = $state(servingIdx >= 0 && (!wk || !editing) ? `portion:${servingIdx}` : editing ? 'g' : 'oz');
+  let typed = $state(false);
   if (!wk && servingIdx >= 0 && qty != null) qty = Math.round((qty / food.portions[servingIdx].grams) * 100) / 100;
   let chosen = $state<string | null>(null); // standard amount id
   let chosenLabel = $state<string>(existing?.amount_label ?? '');
-  let densityAnswer = $state<number | null>(null);
   let saveAs = $state(false);
   let saveLabel = $state('');
 
   // food-specific portions from USDA ("1 medium", "1 fillet")
-  let portionUnits = $derived(food.portions.filter((p) => !['g', 'oz', 'cup', 'tbsp', 'tsp', 'ml', 'floz', 'l'].includes(p.unit)));
+  let portionUnits = $derived(food.portions.filter((p) => !['g', 'oz', 'lb', 'cup', 'tbsp', 'tsp', 'ml', 'floz', 'l'].includes(p.unit)));
   const VOL = ['cup', 'tbsp', 'tsp', 'ml', 'floz'];
   const volumeServing = food.portions.some((p) => VOL.includes(p.unit));
-  const UNITS = wk ? ['g', 'oz', ...VOL, 'piece'] : volumeServing ? VOL : [];
+  const UNITS = wk ? ['oz', 'lb', 'g', ...VOL, 'piece'] : volumeServing ? VOL : [];
 
   let conv = $derived.by(() => {
     if (chosen) return { ok: true as const, grams: amounts.find((a) => a.id === chosen)?.grams ?? 0 };
@@ -37,7 +40,7 @@
       const p = food.portions[Number(unit.slice(8))];
       return { ok: true as const, grams: (qty * p.grams) / p.amount };
     }
-    return toGrams(qty, unit, food.portions, store.density(food.type, food.id), store.pieceWeight(food.type, food.id));
+    return store.gramsFor(food, qty, unit);
   });
   let grams = $derived(conv && conv.ok ? conv.grams : null);
   let n = $derived(grams != null ? scale(food.per100, grams) : null);
@@ -51,24 +54,22 @@
   });
 
   function pickAmount(id: string, label: string) { chosen = id; chosenLabel = label; }
-  function pickUnit(u: string) { unit = u; chosen = null; if (qty == null) qty = u === 'g' ? 100 : 1; }
+  function pickUnit(u: string) {
+    // editing a saved entry: keep the same amount of food and show it in the new unit
+    const was = editing && !typed && !chosen ? grams : null;
+    unit = u; chosen = null;
+    if (was != null) {
+      const one = u.startsWith('portion:') ? food.portions[Number(u.slice(8))].grams / food.portions[Number(u.slice(8))].amount
+        : (() => { const r = store.gramsFor(food, 1, u); return r.ok ? r.grams : null; })();
+      qty = one ? Math.round((was / one) * 100) / 100 : 1;
+    } else if (qty == null) qty = u === 'g' ? 100 : 1;
+  }
 
   function label(): string {
     if (chosen) { const a = amounts.find((x) => x.id === chosen)!; return wk ? `${a.label} (${fmtGrams(a.grams)})` : a.label; }
     if (unit === 'g') return fmtGrams(grams!);
     if (unit.startsWith('portion:')) { const p = food.portions[Number(unit.slice(8))]; return `${prettyNumber(qty!)} × ${p.label}`; }
     return `${prettyNumber(qty!)} ${UNIT_LABEL[unit] ?? unit}` + (wk ? ` (${fmtGrams(grams!)})` : '');
-  }
-
-  async function rememberDensity() {
-    if (!densityAnswer || !conv || conv.ok || qty == null) return;
-    if (conv.need === 'density') {
-      // answer is grams for 1 of the chosen unit
-      await store.rememberDensity(food.type, food.id, 'ml', densityAnswer / VOLUME_ML[unit]);
-    } else {
-      await store.rememberDensity(food.type, food.id, 'piece', densityAnswer);
-    }
-    densityAnswer = null;
   }
 
   async function done() {
@@ -115,7 +116,7 @@
   <div class="group">
     <div class="row qty">
       <input type="number" inputmode="decimal" min="0" step="any" placeholder="Amount" value={chosen ? '' : qty ?? ''}
-        oninput={(e) => { const v = parseFloat((e.target as HTMLInputElement).value); qty = Number.isFinite(v) ? v : null; chosen = null; }} />
+        oninput={(e) => { const v = parseFloat((e.target as HTMLInputElement).value); qty = Number.isFinite(v) ? v : null; chosen = null; typed = true; }} />
       <span class="muted">{unit.startsWith('portion:') ? food.portions[Number(unit.slice(8))].label : UNIT_LABEL[unit] ?? unit}</span>
     </div>
   </div>
@@ -130,14 +131,7 @@
   </div>
 
   {#if conv && !conv.ok}
-    <div class="ask">
-      <div>{conv.need === 'density' ? `How many grams is 1 ${UNIT_LABEL[unit]} of ${food.name}?` : `How many grams is 1 ${unit === 'piece' ? 'piece' : unit}?`}</div>
-      <div class="small muted">I’ll ask once and remember it.</div>
-      <div class="askrow">
-        <input class="field" type="number" inputmode="decimal" placeholder="grams" bind:value={densityAnswer} />
-        <button class="btn secondary" style="width:auto" onclick={rememberDensity} disabled={!densityAnswer}>Save</button>
-      </div>
-    </div>
+    <WeightHelp {food} need={conv.need} {unit} />
   {/if}
 </div>
 
@@ -184,9 +178,6 @@
   .qty input { flex: 1; border: 0; outline: none; background: transparent; font-size: 22px; font-weight: 600; min-width: 0; }
   .units { margin-top: 10px; }
   .units .chip { min-height: 40px; }
-  .ask { background: var(--card); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
-  .askrow { display: flex; gap: 8px; margin-top: 8px; }
-  .askrow .field { background: var(--card-2); }
   .preview { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
   .kcal { font-size: 17px; } .kcal .num { font-size: 28px; font-weight: 700; }
   .macros { display: flex; gap: 14px; flex-wrap: wrap; }

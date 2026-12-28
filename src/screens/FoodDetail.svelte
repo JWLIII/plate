@@ -26,7 +26,7 @@
   let unitChoices = $derived.by(() => {
     if (!food) return [] as string[];
     const extra = [...new Set(food.portions.map((p) => p.unit))];
-    const all = [...new Set([...(wk ? ['g', 'oz'] : []), 'cup', 'tbsp', 'tsp', 'ml', 'floz', ...extra])];
+    const all = [...new Set([...(wk ? ['g', 'oz', 'lb'] : []), 'cup', 'tbsp', 'tsp', 'ml', 'floz', ...extra])];
     return all.filter((u) => conv(1, u) != null);
   });
   function conv(qty: number, u: string): number | null {

@@ -50,7 +50,7 @@ export const UNIT_LABEL: Record<string, string> = {
 };
 
 /** Units offered for a label's serving size, in the order shown. */
-export const SERVING_UNITS = ['g', 'oz', 'ml', 'floz', 'cup', 'tbsp', 'tsp', 'piece', 'slice'];
+export const SERVING_UNITS = ['g', 'oz', 'lb', 'ml', 'floz', 'cup', 'tbsp', 'tsp', 'piece', 'slice'];
 
 /**
  * Turn a label's serving size into grams.
