@@ -536,6 +536,24 @@ class Store {
     return null;
   }
 
+  /** The database row behind a packaged product (Open Food Facts or USDA Branded), else null. */
+  packagedRow(type: RefType, id: string): OffRow | UsdaRow | null {
+    if (type === 'off') return this.index(this.tables.off).get(id) ?? null;
+    const u = type === 'usda' ? this.index(this.tables.usda).get(id) : undefined;
+    return u?.data_type === 'Branded' ? u : null;
+  }
+
+  /** Database values can be wrong, so the first scan asks whether they match the package. */
+  needsLabelCheck(f: Food): boolean {
+    const r = this.packagedRow(f.type, f.id);
+    return !!r && !r.checked;
+  }
+
+  async confirmLabel(f: Food) {
+    const r = this.packagedRow(f.type, f.id);
+    if (r) await this.put(f.type as 'off' | 'usda', { ...r, checked: 1 } as any);
+  }
+
   // ---------------------------------------------------------------- log
 
   entries(date: string, profileId = this.profileId): LogRow[] {

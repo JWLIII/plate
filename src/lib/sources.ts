@@ -181,3 +181,15 @@ export function expandUpcE(e: string): string | null {
 
 /** Strip leading zeros so 0012345678905 and 012345678905 compare equal. */
 export const sameGtin = (a: string, b: string) => a.replace(/^0+/, '') === b.replace(/^0+/, '') && a.replace(/^0+/, '') !== '';
+
+/**
+ * The serving to pre-fill when correcting a product from its package. Database rows have a weight and
+ * free text ("1 portion (240 ml)"), so read mL from the text when no weight in grams is printed.
+ */
+export function servingFromRow(r: { serving_g: number | null; serving_label: string }): { qty: number | null; unit: string } {
+  if (!r.serving_g) return { qty: null, unit: 'g' };
+  const text = r.serving_label ?? '';
+  const ml = text.match(/([\d.]+)\s*ml\b/i);
+  if (ml && Number(ml[1]) === r.serving_g && !/[\d.]\s*g\b/i.test(text)) return { qty: r.serving_g, unit: 'ml' };
+  return { qty: r.serving_g, unit: 'g' };
+}

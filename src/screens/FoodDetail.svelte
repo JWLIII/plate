@@ -9,6 +9,8 @@
   let { type, id }: { type: RefType; id: string } = $props();
   let food = $derived(store.food(type, id));
   let amounts = $derived(store.amountsFor(type, id));
+  let editable = $derived(type === 'custom' ? store.tables.custom.find((x) => x.id === id) ?? null : type === 'recipe' ? null : store.packagedRow(type, id));
+  let checked = $derived(type === 'recipe' ? null : store.packagedRow(type, id)?.checked);
   let newLabel = $state('');
   let newGrams = $state<number | null>(null); // the amount typed, in newUnit
   let newUnit = $state('g');
@@ -82,8 +84,8 @@
       <button class="icon-btn" aria-label="Favorite" onclick={() => store.toggleFavorite(type, id)}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill={store.isFavorite(type, id) ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z" /></svg>
       </button>
-      {#if type === 'custom'}
-        <button class="navbtn" onclick={() => store.openSheet('LabelEntry', { existing: store.tables.custom.find((x) => x.id === id) })}>Edit</button>
+      {#if editable}
+        <button class="navbtn" onclick={() => store.openSheet('LabelEntry', { existing: editable, table: type })}>Edit</button>
       {/if}
     </div>
   </div>
@@ -107,7 +109,7 @@
         <div class="row"><span class="main">Soluble fiber</span>
           <span class="value">{#if shown!.solubleFiber == null && (shown!.fiber ?? 1) > 0}<span class="badge warn">unknown</span>{:else}{fmtOpt(shown!.solubleFiber ?? 0)}{/if}</span></div>
       </div>
-      <div class="section-footer">Source: {source(type)}{food.servingLabel ? ` · serving ${food.servingLabel}` : ''}</div>
+      <div class="section-footer">Source: {source(type)}{checked === 2 ? ', corrected from the package' : checked === 1 ? ', checked against the package' : ''}{food.servingLabel ? ` · serving ${food.servingLabel}` : ''}</div>
     </div>
 
     {#if missing.added_sugar || missing.fiber || missing.soluble_fiber}

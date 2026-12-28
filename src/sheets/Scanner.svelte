@@ -3,6 +3,7 @@
   import { store } from '../lib/store.svelte';
   import { startScanner, type Scanner } from '../lib/scanner';
   import { ApiError } from '../lib/api';
+  import { round } from '../lib/nutrition';
   import type { Food } from '../lib/types';
 
   let { mode = 'barcode', title = '', hint = '', oncode, onfood }: {
@@ -11,10 +12,13 @@
 
   let video: HTMLVideoElement;
   let scanner: Scanner | null = null;
-  let state = $state<'starting' | 'scanning' | 'looking' | 'notfound' | 'error' | 'denied'>('starting');
+  let state = $state<'starting' | 'scanning' | 'looking' | 'check' | 'notfound' | 'error' | 'denied'>('starting');
   let message = $state('');
   let typed = $state('');
   let code = $state('');
+  let found = $state<Food | null>(null);
+  let base = $derived(found?.servingG || 100);
+  const at = (v: number | null | undefined, d = 1) => (v == null ? '—' : String(round((v * base) / 100, d)));
 
   onMount(() => {
     start();
@@ -46,12 +50,26 @@
     state = 'looking';
     try {
       const f = await store.lookupBarcode(code);
+      if (f && store.needsLabelCheck(f)) { found = f; state = 'check'; return; }
       if (f) { onfood?.(f); return; }
       state = 'notfound';
     } catch (e) {
       state = 'error';
       message = (e as ApiError).message;
     }
+  }
+
+  async function matches() {
+    const f = found!;
+    await store.confirmLabel(f);
+    onfood?.(f);
+  }
+  function correct() {
+    const f = found!;
+    store.openSheet('LabelEntry', {
+      existing: store.packagedRow(f.type, f.id), table: f.type,
+      onsaved: (x: Food) => { store.closeSheet(); onfood?.(x); }
+    });
   }
 
   function enterLabel() {
@@ -77,6 +95,20 @@
   {:else if state === 'looking'}
     <p class="center">Looking up {code}…</p>
     <p class="small muted center">Checking your Pantry, Open Food Facts, then USDA brands.</p>
+  {:else if state === 'check' && found}
+    <h2 class="center ct">Does this match the package?</h2>
+    <p class="center muted small">{[found.name, found.brand].filter(Boolean).join(' · ')}</p>
+    <div class="group">
+      <div class="row"><span class="main"><strong>{found.servingG ? 'Per serving' : 'Per 100 g'}</strong></span><span class="value">{found.servingG ? found.servingLabel || `${round(found.servingG, 1)} g` : 'no serving size listed'}</span></div>
+      <div class="row"><span class="main">Calories</span><span class="value">{at(found.per100.kcal, 0)}</span></div>
+      <div class="row"><span class="main">Total fat</span><span class="value">{at(found.per100.fat)} g</span></div>
+      <div class="row"><span class="main">Total carbohydrate</span><span class="value">{at(found.per100.carbs)} g</span></div>
+      <div class="row"><span class="main">Protein</span><span class="value">{at(found.per100.protein)} g</span></div>
+    </div>
+    <p class="small muted">These come from a public database and are sometimes wrong. Small rounding differences are fine. Plate asks once per product.</p>
+    <button class="btn primary" onclick={matches}>Yes, it matches</button>
+    <div class="spacer"></div>
+    <button class="btn gray" onclick={correct}>No, fix it from the label</button>
   {:else if state === 'notfound'}
     <div class="empty"><strong>Not found</strong>Barcode {code} isn’t in Open Food Facts or USDA. Add it from the label and it’ll be in your Pantry next time.</div>
     <button class="btn primary" onclick={enterLabel}>Enter from the label</button>
@@ -90,7 +122,7 @@
     <button class="btn gray" onclick={start}>Try again</button>
   {/if}
 
-  {#if mode === 'barcode' && state !== 'looking'}
+  {#if mode === 'barcode' && state !== 'looking' && state !== 'check'}
     <div class="typed">
       <input class="field" inputmode="numeric" placeholder="Or type the barcode number" bind:value={typed} onkeydown={(e) => e.key === 'Enter' && lookup(typed)} />
       <button class="btn secondary" style="width:auto" onclick={() => lookup(typed)} disabled={typed.replace(/\D/g, '').length < 8}>Look up</button>
@@ -105,5 +137,6 @@
   .frame { position: absolute; left: 5%; right: 5%; top: 32%; bottom: 32%; border: 2.5px solid rgba(255,255,255,.9); border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); }
   .frame.qr { left: 15%; right: 15%; top: 50%; bottom: auto; aspect-ratio: 1; transform: translateY(-50%); }
   .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; }
+  .ct { margin: 8px 0 4px; }
   .typed { display: flex; gap: 8px; margin-top: 14px; }
 </style>

@@ -3,7 +3,7 @@ import {
   isSugarFood, macroSplit, pctsValid, portionLabel, portionServings, prettyNumber, recipePer100, recipeTotals,
   resolveAddedSugar, scale, sum, targetGrams, times, solubleText, fiberLine
 } from '../src/lib/nutrition';
-import { offToRow, solubleFrom, usdaToRow } from '../src/lib/sources';
+import { offToRow, servingFromRow, solubleFrom, usdaToRow } from '../src/lib/sources';
 import { densityFromPortions, normUnit, portionsFromUsda, servingGrams, toGrams } from '../src/lib/units';
 import * as seed from '../src/lib/seed';
 import type { IngredientRow, Per100 } from '../src/lib/types';
@@ -295,5 +295,14 @@ describe('label serving sizes in any unit', () => {
     const portions = [{ label: '2 Tbsp', amount: 2, unit: 'tbsp', grams: s.grams }];
     expect((toGrams(1, 'tbsp', portions) as any).grams).toBe(16);
     expect((toGrams(1, 'tsp', portions) as any).grams).toBeCloseTo(5.33, 2);
+  });
+});
+
+describe('correcting a scanned product from its package', () => {
+  it('pre-fills the serving from the database text', () => {
+    expect(servingFromRow({ serving_g: 240, serving_label: '1 portion (240 ml)' })).toEqual({ qty: 240, unit: 'ml' });
+    expect(servingFromRow({ serving_g: 30, serving_label: '2 tbsp (30 g)' })).toEqual({ qty: 30, unit: 'g' });
+    expect(servingFromRow({ serving_g: 250, serving_label: '1 cup (240 ml / 250 g)' })).toEqual({ qty: 250, unit: 'g' });
+    expect(servingFromRow({ serving_g: null, serving_label: '' })).toEqual({ qty: null, unit: 'g' });
   });
 });

@@ -50,6 +50,10 @@ export interface UsdaRow extends BaseRow {
   portions: Portion[];
   serving_g: number | null;
   serving_label: string;
+  /** Label check: 1 = someone confirmed it matches the package, 2 = corrected from the package. */
+  checked?: number | null;
+  serving_qty?: number | null;
+  serving_unit?: string;
 }
 
 /** Packaged product from Open Food Facts (shared, kept separate for ODbL). */
@@ -69,6 +73,10 @@ export interface OffRow extends BaseRow {
   serving_g: number | null;
   serving_label: string;
   serving_kcal: number | null;
+  /** Label check: 1 = someone confirmed it matches the package, 2 = corrected from the package. */
+  checked?: number | null;
+  serving_qty?: number | null;
+  serving_unit?: string;
   source: string;
   attribution: string;
   portions: Portion[];
@@ -240,7 +248,7 @@ export const JSON_FIELDS: Partial<Record<TableName, string[]>> = {
 /** Fields that must be numbers (Sheets may hand them back as text). null stays null. */
 export const NUMBER_FIELDS = new Set([
   'updated_at', 'synced_at', 'fdc_id', 'kcal', 'protein', 'fat', 'carbs', 'sugar', 'added_sugar',
-  'natural_sugar', 'fiber', 'soluble_fiber', 'fiber_unknown_items', 'soluble_unknown_g', 'serving_g', 'serving_qty', 'weight_known', 'serving_kcal', 'sort', 'calorie_max', 'protein_pct', 'carbs_pct',
+  'natural_sugar', 'fiber', 'soluble_fiber', 'fiber_unknown_items', 'soluble_unknown_g', 'serving_g', 'checked', 'serving_qty', 'weight_known', 'serving_kcal', 'sort', 'calorie_max', 'protein_pct', 'carbs_pct',
   'fat_pct', 'grams', 'servings'
 ]);
 

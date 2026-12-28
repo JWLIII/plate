@@ -3,21 +3,27 @@
   import { store, uid } from '../lib/store.svelte';
   import { isSugarFood, prettyNumber, resolveAddedSugar } from '../lib/nutrition';
   import { isMass, servingGrams, SERVING_UNITS, UNIT_LABEL } from '../lib/units';
-  import type { CustomRow, Food } from '../lib/types';
+  import { servingFromRow } from '../lib/sources';
+  import type { CustomRow, Food, OffRow, UsdaRow } from '../lib/types';
 
-  let { barcode = '', name: initialName = '', existing = null, onsaved }: {
-    barcode?: string; name?: string; existing?: CustomRow | null; onsaved?: (f: Food) => void;
+  let { barcode = '', name: initialName = '', existing = null, table = 'custom', onsaved }: {
+    barcode?: string; name?: string; existing?: CustomRow | OffRow | UsdaRow | null;
+    /** Where `existing` lives. 'off' and 'usda' correct a scanned product in place, so recipes using it update too. */
+    table?: 'custom' | 'off' | 'usda'; onsaved?: (f: Food) => void;
   } = $props();
 
   const per = (v: number | null | undefined, g: number) => (v == null ? null : Math.round((v * g) / 100 * 100) / 100);
   const sg = existing?.serving_g ?? null;
+  const old = existing as CustomRow | null;
+  const code = barcode || (existing as CustomRow | null)?.barcode || (existing as UsdaRow | null)?.gtin || '';
+  const guess = existing && !existing.serving_unit ? servingFromRow(existing) : null;
   let name = $state(existing?.name ?? initialName);
   let brand = $state(existing?.brand ?? '');
   // The serving as printed: an amount and a unit, plus its weight in grams when the label gives it.
-  let servingQty = $state<number | null>(existing ? (existing.serving_qty ?? sg) : null);
-  let servingUnit = $state(existing?.serving_unit || 'g');
-  let servingWeight = $state<number | null>(existing && existing.serving_unit && !isMass(existing.serving_unit) && existing.weight_known !== 0 ? sg : null);
-  let custom = existing?.serving_label && !/^[\d.\/ ]+\s*(g|oz|mL|fl oz|cup|Tbsp|tsp|piece|slice)\b/.test(existing.serving_label);
+  let servingQty = $state<number | null>(guess ? guess.qty : old ? (old.serving_qty ?? sg) : null);
+  let servingUnit = $state(guess?.unit ?? (existing?.serving_unit || 'g'));
+  let servingWeight = $state<number | null>(old && old.serving_unit && !isMass(old.serving_unit) && old.weight_known !== 0 ? sg : null);
+  let custom = existing?.serving_label && (table !== 'custom' && guess ? true : !/^[\d.\/ ]+\s*(g|oz|mL|fl oz|cup|Tbsp|tsp|piece|slice)\b/.test(existing.serving_label));
   let servingLabel = $state(custom ? existing!.serving_label : '');
   let sv = $derived(servingGrams(num(servingQty), servingUnit, num(servingWeight)));
   function num(v: number | null): number | null { return v == null || (v as any) === '' ? null : Number(v); }
@@ -50,8 +56,8 @@
     if (!isMass(servingUnit)) portions.push({ label: printed, amount: Number(servingQty), unit: servingUnit, grams: servingG });
     const s = sugar == null || (sugar as any) === '' ? null : sugar * k;
     const isSugar = isSugarFood(name);
-    const row: CustomRow = {
-      id: existing?.id ?? uid(), updated_at: 0, name: name.trim(), brand: brand.trim(), barcode: existing?.barcode ?? barcode,
+    const values = {
+      name: name.trim(), brand: brand.trim(),
       kcal: kcal! * k, protein: (protein ?? 0) * k, fat: (fat ?? 0) * k, carbs: (carbs ?? 0) * k,
       sugar: s,
       added_sugar: resolveAddedSugar({ sugar: s, labelAdded: added == null || (added as any) === '' ? null : added * k, dataType: 'Label', isSugar, carbs: (carbs ?? 0) * k }),
@@ -62,8 +68,16 @@
       serving_qty: Number(servingQty), serving_unit: servingUnit, weight_known: sv!.known ? 1 : 0,
       portions
     };
-    await store.put('custom', row);
-    const f = store.food('custom', row.id)!;
+    let id: string;
+    if (existing && table !== 'custom') {
+      id = existing.id;
+      const extra = table === 'off' ? { serving_kcal: Number(kcal) } : {};
+      await store.put(table, { ...existing, ...values, ...extra, checked: 2 } as any);
+    } else {
+      id = existing?.id ?? uid();
+      await store.put('custom', { id, updated_at: 0, barcode: code, ...values } as CustomRow);
+    }
+    const f = store.food(table, id)!;
     if (onsaved) onsaved(f); else store.closeSheet();
   }
 </script>
@@ -78,7 +92,7 @@
   <div class="group">
     <label class="row"><span class="main">Name</span><input class="inline wide" bind:value={name} placeholder="Required" /></label>
     <label class="row"><span class="main">Brand</span><input class="inline wide" bind:value={brand} placeholder="Optional" /></label>
-    {#if barcode || existing?.barcode}<div class="row"><span class="main">Barcode</span><span class="value">{barcode || existing?.barcode}</span></div>{/if}
+    {#if code}<div class="row"><span class="main">Barcode</span><span class="value">{code}</span></div>{/if}
   </div>
 </div>
 
