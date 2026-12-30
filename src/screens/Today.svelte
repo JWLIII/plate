@@ -4,6 +4,7 @@
   import SwipeRow from '../components/SwipeRow.svelte';
   import Icon from '../components/Icon.svelte';
   import SyncDot from '../components/SyncDot.svelte';
+  import { targetGrams } from '../lib/nutrition';
   import type { LogRow } from '../lib/types';
 
   let { date: initial = null }: { date?: string | null } = $props();
@@ -19,6 +20,9 @@
 
   let entries = $derived(store.entries(date));
   let totals = $derived(store.dayTotals(date));
+  // Each meal's protein is shown against the whole day's gram target.
+  let proteinTarget = $derived(targetGrams(store.settings.calorie_max, {
+    protein: store.settings.protein_pct, carbs: store.settings.carbs_pct, fat: store.settings.fat_pct }).protein);
   let next = $derived(store.nextMeal(date));
   let yesterday = $derived(addDays(date, -1));
   let yEntries = $derived(store.entries(yesterday));
@@ -62,11 +66,12 @@
   {#each store.meals as m (m.id)}
     {@const rows = entries.filter((e) => e.meal === m.id)}
     {@const mealKcal = rows.reduce((s, r) => s + r.kcal, 0)}
+    {@const mealProtein = rows.reduce((s, r) => s + r.protein, 0)}
     {@const yRows = yEntries.filter((e) => e.meal === m.id)}
     {@const tpls = store.templatesFor(m.id)}
     <div class="section">
       <div class="section-header plain">
-        <span>{m.name}</span>
+        <span>{m.name}{#if rows.length}<span class="meal-protein num">{Math.round(mealProtein)} g protein{proteinTarget > 0 ? ` · ${Math.round((mealProtein / proteinTarget) * 100)}%` : ''}</span>{/if}</span>
         <span class="muted small num">{rows.length ? `${Math.round(mealKcal)} kcal` : ''}</span>
       </div>
       <div class="group">
@@ -122,6 +127,7 @@
   .daynav button:disabled { color: var(--text-3); }
   .link { color: var(--accent); font-size: 15px; }
   .primary-add { margin: -6px 0 22px; }
+  .meal-protein { margin-left: 8px; font-size: 13px; font-weight: 500; color: var(--protein); white-space: nowrap; }
   .quick { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 2px; }
   .quick .chip { background: var(--card-2); }
   .quick .chip span { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; }
